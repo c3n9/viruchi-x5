@@ -28,7 +28,7 @@ type Store interface {
 	DeletePushDevice(context.Context, uuid.UUID, uuid.UUID) error
 	PushDevices(context.Context) ([]Device, error)
 	ClaimPush(context.Context, Device, application.Notice) (int, error)
-	FinishPush(context.Context, Device, string, bool, time.Duration) error
+	FinishPush(context.Context, Device, string, int, bool, time.Duration) error
 	DiscardPushDevice(context.Context, Device) error
 }
 
@@ -118,7 +118,7 @@ func (s *Service) deliver(ctx context.Context, device Device, actor application.
 			return s.store.DiscardPushDevice(ctx, device)
 		}
 		backoff := time.Duration(1<<min(attempt, 6)) * 5 * time.Second
-		finishErr := s.store.FinishPush(ctx, device, notice.ID, err == nil, backoff)
+		finishErr := s.store.FinishPush(ctx, device, notice.ID, attempt, err == nil, backoff)
 		if err != nil || finishErr != nil {
 			return errors.Join(err, finishErr)
 		}

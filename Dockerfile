@@ -7,7 +7,7 @@ COPY mobile/web ./web
 COPY mobile/assets ./assets
 RUN flutter build web --no-pub --release --no-web-resources-cdn --no-wasm-dry-run
 
-FROM golang:1.27.0 AS backend
+FROM golang:1.27.4 AS backend
 WORKDIR /build
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download

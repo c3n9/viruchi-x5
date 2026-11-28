@@ -2,8 +2,10 @@ package ru.vyruchi.vyruchi
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
@@ -15,7 +17,18 @@ class MainActivity : FlutterActivity() {
     private var permissionRequest: MethodChannel.Result? = null
 
     override fun getInitialRoute(): String? =
-        if (intent?.getStringExtra("open_inbox") == "true") "/demo?inbox=1" else super.getInitialRoute()
+        if (intent?.opensInbox() == true) "/demo?inbox=1" else super.getInitialRoute()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.opensInbox()) {
+            flutterEngine?.navigationChannel?.pushRouteInformation(
+                "/demo?inbox=${SystemClock.elapsedRealtimeNanos()}"
+            )
+        }
+    }
+
+    private fun Intent.opensInbox(): Boolean = getStringExtra("open_inbox") == "true"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

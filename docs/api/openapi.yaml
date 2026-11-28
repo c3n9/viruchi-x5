@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Выручи — локальный демо API
   version: 0.2.1
-  description: Поручения, фотосверка, демо-расчёт, маршрут, уведомления и семейная полка. Суммы в копейках, валюта RUB, время в UTC.
+  description: Поручения, фотосверка, демо-расчёт, маршрут, уведомления и семейная полка. Суммы в копейках, валюта RUB, время в RFC 3339.
 servers:
   - url: http://127.0.0.1:8080
 security:
@@ -11,18 +11,26 @@ paths:
   /healthz:
     get:
       operationId: health
+      summary: Проверить доступность процесса
       security: []
       responses:
         '200': { $ref: '#/components/responses/Health' }
   /readyz:
     get:
       operationId: readiness
+      summary: Проверить готовность базы данных
       security: []
       responses:
         '200': { $ref: '#/components/responses/Health' }
+        '503':
+          description: База данных недоступна
+          content:
+            text/plain:
+              schema: { type: string }
   /api/v1/auth/demo-login:
     post:
       operationId: demoLogin
+      summary: Войти под демо-профилем
       security: []
       requestBody:
         required: true
@@ -53,6 +61,7 @@ paths:
   /api/v1/me:
     get:
       operationId: me
+      summary: Получить текущий профиль
       responses:
         '200':
           description: Роль и ID профиля. Заказчик получает доступные ID получателя, адреса и магазина демо-сценария.
@@ -71,6 +80,7 @@ paths:
   /api/v1/orders:
     get:
       operationId: listOrders
+      summary: Получить поручения
       description: Поручения участника или открытые споры для модератора.
       responses:
         '200':
@@ -84,7 +94,10 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createOrder
+      summary: Создать черновик
       description: Заказчик создаёт черновик для согласованного получателя из демо-каталога.
+      parameters:
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
       requestBody:
         required: true
         content:
@@ -102,6 +115,7 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/Problem' }
         '415': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
@@ -111,7 +125,8 @@ paths:
       - $ref: '#/components/parameters/Resource'
     get:
       operationId: getOrder
-      description: Доступно заказчику, получателю и назначенному помощнику.
+      summary: Открыть поручение
+      description: Доступно участникам поручения. Модератор видит открытые споры.
       responses:
         '200': { $ref: '#/components/responses/Order' }
         '400': { $ref: '#/components/responses/Problem' }
@@ -121,6 +136,7 @@ paths:
   /api/v1/orders/nearby:
     get:
       operationId: nearbyOrders
+      summary: Найти поручения рядом
       description: PostGIS проверяет радиус для оплаченных поручений демо-района. Список скрывает адрес и участников.
       parameters:
         - name: latitude
@@ -154,6 +170,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     post:
       operationId: checkoutOrder
+      summary: Создать демо-предоплату
       description: Заказчик инициирует тестовую предоплату. До подтверждения заказ скрыт из ленты.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -177,6 +194,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     post:
       operationId: confirmDemoPayment
+      summary: Подтвердить демо-предоплату
       description: Заказчик подтверждает запись симулятора по ID платежа. ID заказа и сумму берёт сервер.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -200,6 +218,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     post:
       operationId: claimOrder
+      summary: Принять поручение
       description: Помощник подтверждает готовность авансировать корзину. Вместимость демо-маршрута — три заказа, до 4 кг суммарно, один магазин и пересекающиеся окна.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -237,7 +256,12 @@ paths:
             accept-review, dispute, confirm-delivery, resolve-accept, resolve-refund, cancel]
     post:
       operationId: applyOrderAction
-      description: Любой запрос требует текущую версию поручения. Фото загружаются через отдельный маршрут.
+      summary: Выполнить действие с поручением
+      description: >
+        Операция использует версию поручения. Поздний повтор с тем же ключом
+        возвращает сохранённый результат перехода. Команды position и stop-position
+        обновляют временную точку без увеличения версии. Фото загружаются через
+        отдельный маршрут.
       requestBody:
         required: true
         content:
@@ -267,6 +291,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     post:
       operationId: issueHandoffCode
+      summary: Выдать код получения
       description: Только назначенный получатель после фотосверки.
       requestBody: { $ref: '#/components/requestBodies/EmptyJSON' }
       responses:
@@ -286,6 +311,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     get:
       operationId: trackOrder
+      summary: Получить статус и карту поручения
       responses:
         '200':
           description: Статус и дорожный путь только текущего поручения. Приблизительная точка помощника отображается отдельно и доступна до двух минут.
@@ -308,6 +334,7 @@ paths:
   /api/v1/routes/active:
     get:
       operationId: activeHelperRoute
+      summary: Получить маршрут помощника
       description: Пронумерованные остановки назначенных поручений текущего помощника до прибытия. Порядок по концу окна доставки.
       responses:
         '200':
@@ -325,6 +352,7 @@ paths:
         schema: { enum: [receipt, delivery] }
     put:
       operationId: uploadEvidence
+      summary: Загрузить фото
       parameters:
         - $ref: '#/components/parameters/WorkflowKey'
         - name: X-Order-Version
@@ -346,6 +374,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     get:
       operationId: getEvidence
+      summary: Получить фото
       responses:
         '200':
           description: Фото JPEG после удаления метаданных
@@ -358,6 +387,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     post:
       operationId: replenishShelf
+      summary: Пополнить полку после приёмки
       requestBody:
         required: true
         content:
@@ -373,6 +403,7 @@ paths:
   /api/v1/notices:
     get:
       operationId: listNotices
+      summary: Получить уведомления
       responses:
         '200':
           description: События текущего профиля
@@ -395,6 +426,7 @@ paths:
   /api/v1/notices/read:
     post:
       operationId: markNotices
+      summary: Отметить прочитанные уведомления
       requestBody: { $ref: '#/components/requestBodies/EmptyJSON' }
       responses:
         '204': { description: Доступные события отмечены прочитанными }
@@ -408,6 +440,7 @@ paths:
         schema: { $ref: '#/components/schemas/UUID' }
     put:
       operationId: registerAndroidPushDevice
+      summary: Привязать Android к профилю
       requestBody:
         required: true
         content:
@@ -422,12 +455,14 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     delete:
       operationId: unregisterAndroidPushDevice
+      summary: Отвязать Android от профиля
       responses:
         '204': { description: Привязка текущего демо-профиля прекращена }
         default: { $ref: '#/components/responses/Problem' }
   /api/v1/shelves:
     get:
       operationId: listShelves
+      summary: Получить доступные полки
       responses:
         '200':
           description: Своя полка и разрешённые разделы общих полок
@@ -444,6 +479,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     put:
       operationId: changeShelfStock
+      summary: Обновить запас
       requestBody:
         required: true
         content:
@@ -459,6 +495,7 @@ paths:
   /api/v1/shelves/invitations:
     post:
       operationId: inviteToShelf
+      summary: Пригласить к семейной полке
       requestBody:
         required: true
         content:
@@ -476,6 +513,7 @@ paths:
       - $ref: '#/components/parameters/Resource'
     post:
       operationId: acceptShelfInvite
+      summary: Принять приглашение
       requestBody: { $ref: '#/components/requestBodies/EmptyJSON' }
       responses:
         '204': { description: Приглашение принято адресатом }
@@ -489,6 +527,7 @@ paths:
         description: Раздел для отзыва. Если пропустить, будут отозваны оба.
     delete:
       operationId: revokeShelfShare
+      summary: Отозвать доступ к полке
       responses:
         '204': { description: Права отозваны }
         default: { $ref: '#/components/responses/Problem' }
@@ -514,6 +553,12 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/UUID' }
+    OptionalIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Повтор с тем же ключом и телом возвращает исходный черновик.
+      schema: { type: string, minLength: 1, maxLength: 128 }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -649,7 +694,7 @@ components:
         items: { type: array, minItems: 1, maxItems: 30, items: { $ref: '#/components/schemas/Item' } }
         item_budget: { type: integer, format: int64, minimum: 1, maximum: 150000 }
         reward: { type: integer, format: int64, minimum: 0, default: 0 }
-        weight_grams: { type: integer, minimum: 0, maximum: 2000, description: Если значение отсутствует или равно нулю, симулятор использует 500 г. }
+        weight_grams: { type: integer, minimum: 0, maximum: 2000, description: "Если значение отсутствует или равно нулю, симулятор использует 500 г." }
         window_start: { type: string, format: date-time, description: По умолчанию момент создания. }
         window_end: { type: string, format: date-time }
     Order:

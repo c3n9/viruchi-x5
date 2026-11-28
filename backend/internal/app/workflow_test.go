@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/c3n9/viruchi-x5/backend/internal/orders/infrastructure"
 )
 
 func workflowAction(t *testing.T, api http.Handler, path, token, action string, version int, fields string, want int) map[string]any {
@@ -45,7 +47,16 @@ func testEvidence(t *testing.T, api http.Handler, path, token, kind string, vers
 
 func TestHandoffWithEvidenceAndEscrow(t *testing.T) {
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
-	api := testAPI(t, func() time.Time { return now })
+	t.Run("configured store", func(t *testing.T) {
+		checkHandoffWithEvidenceAndEscrow(t, testAPI(t, func() time.Time { return now }), now)
+	})
+	t.Run("in memory", func(t *testing.T) {
+		checkHandoffWithEvidenceAndEscrow(t, apiWithStore(infrastructure.NewMemoryStore(), func() time.Time { return now }), now)
+	})
+}
+
+func checkHandoffWithEvidenceAndEscrow(t *testing.T, api http.Handler, now time.Time) {
+	t.Helper()
 	customer := login(t, api, "customer")
 	recipient := login(t, api, "recipient")
 	helper := login(t, api, "helper")

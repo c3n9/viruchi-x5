@@ -7,8 +7,15 @@ abstract final class AndroidNotices {
   static bool get available =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  static Future<Map<String, dynamic>> settings() async =>
-      await _channel.invokeMapMethod<String, dynamic>('settings') ?? {};
+  static Future<Map<String, dynamic>> settings() async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>('settings') ?? {};
+    } on PlatformException {
+      return {};
+    } on MissingPluginException {
+      return {};
+    }
+  }
 
   static Future<String?> token() => _channel.invokeMethod<String>('token');
 

@@ -14,14 +14,17 @@ import (
 
 func (p *Postgres) SavePushDevice(ctx context.Context, id, actor uuid.UUID, token string) error {
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		// Serialize registrations even before this installation has a row.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 50319))", id.String()); err != nil {
+			return err
+		}
 		// A role switch forgets the old profile's delivery history. A token
 		// refresh for the same profile keeps it.
 		if _, err := tx.Exec(ctx, "DELETE FROM push_devices WHERE id=$1 AND actor_id<>$2", id, actor); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO push_devices(id, actor_id, token, generation) VALUES ($1,$2,$3,$4)
-			ON CONFLICT (id) DO UPDATE SET token=EXCLUDED.token, refreshed_at=now()
-			WHERE push_devices.actor_id=EXCLUDED.actor_id`, id, actor, token, uuid.New())
+			ON CONFLICT (id) DO UPDATE SET token=EXCLUDED.token, refreshed_at=now()`, id, actor, token, uuid.New())
 		return err
 	})
 	var violation *pgconn.PgError
@@ -68,9 +71,9 @@ func (p *Postgres) ClaimPush(ctx context.Context, device push.Device, notice app
 	return attempt, err
 }
 
-func (p *Postgres) FinishPush(ctx context.Context, device push.Device, noticeID string, sent bool, backoff time.Duration) error {
-	_, err := p.pool.Exec(ctx, `UPDATE push_deliveries SET delivered=$3, next_attempt=now()+$4::interval
-		WHERE generation=$1 AND notice_id=$2`, device.Generation, noticeID, sent, backoff)
+func (p *Postgres) FinishPush(ctx context.Context, device push.Device, noticeID string, attempt int, sent bool, backoff time.Duration) error {
+	_, err := p.pool.Exec(ctx, `UPDATE push_deliveries SET delivered=$4, next_attempt=now()+$5::interval
+		WHERE generation=$1 AND notice_id=$2 AND attempts=$3`, device.Generation, noticeID, attempt, sent, backoff)
 	return err
 }
 

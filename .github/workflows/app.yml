@@ -28,7 +28,21 @@ jobs:
           network=$(docker inspect "$(docker compose ps -q db)" --format '{{.HostConfig.NetworkMode}}')
           docker run --rm --network "$network" \
             -e 'VYRUCHI_TEST_DATABASE_URL=postgres://vyruchi:vyruchi-local@db:5432/vyruchi?sslmode=disable' \
-            vyruchi-go-tests go test -race -covermode=atomic -coverpkg=./... ./...
+            vyruchi-go-tests sh -ec '
+              go test -race -covermode=atomic -coverpkg=./... -coverprofile=/tmp/coverage.out ./...
+              awk '"'"'
+                NR > 1 { statements[$1] = $2; if ($3 > 0) covered[$1] = 1 }
+                END {
+                  for (block in statements) {
+                    total += statements[block]
+                    if (covered[block]) hit += statements[block]
+                  }
+                  if (!total) exit 1
+                  printf "Go statement coverage %.2f%% (%d/%d)\n", 100 * hit / total, hit, total
+                  exit (100 * hit / total < 90)
+                }
+              '"'"' /tmp/coverage.out
+            '
           docker run --rm vyruchi-go-tests go vet ./...
       - working-directory: promo
         run: npm ci
@@ -53,4 +67,17 @@ jobs:
           flutter-version: '3.41.7'
           cache: true
       - run: flutter pub get
+      - run: dart analyze
+      - name: Run Flutter tests and check line coverage
+        run: |
+          flutter test --no-pub --coverage
+          awk -F: '
+            /^LF:/ { lines += $2 }
+            /^LH:/ { hit += $2 }
+            END {
+              if (!lines) exit 1
+              printf "Flutter line coverage %.2f%% (%d/%d)\n", 100 * hit / lines, hit, lines
+              exit (100 * hit / lines < 85)
+            }
+          ' coverage/lcov.info
       - run: flutter build ios --release --no-codesign --no-pub

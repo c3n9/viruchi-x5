@@ -68,7 +68,10 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: DemoHome(api: DemoApi(client: client), openInbox: true),
+          home: DemoHome(
+            api: DemoApi(client: client),
+            inboxRequest: 'initial',
+          ),
         ),
       );
       await tester.pumpAndSettle();

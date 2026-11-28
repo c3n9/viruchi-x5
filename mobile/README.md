@@ -1,6 +1,6 @@
 # Мобильное приложение «Выручи»
 
-Flutter 0.2.1 для Android, iOS и Web. В приложении можно приложить фото и чек, открыть карту, сверить покупки и подтвердить передачу. На Android доступны системные уведомления. Доставка в фоне использует Firebase Cloud Messaging. [Картография](../docs/design/cartography.md)
+Flutter 0.2.1 для Android, iOS и Web. В приложении можно приложить фото и чек, открыть карту, сверить покупки и подтвердить передачу. События доступны на вкладке «Уведомления». Фоновая доставка Android включается через Firebase Cloud Messaging. [Картография](../docs/design/cartography.md)
 
 ## Запустить Android
 
@@ -22,14 +22,26 @@ flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
 
+Для Android release используется отдельный ключ. Если в `mobile/android/key.properties` указаны `storeFile` (абсолютный путь или путь от `mobile/android`), `storePassword`, `keyAlias` и `keyPassword`, сборка использует этот ключ. Без файла получается APK без подписи. `key.properties` и файлы хранилищ ключей исключены из Git.
+
 Адрес по умолчанию — `http://127.0.0.1:8080` через ADB reverse. Для Android Emulator без ADB reverse собирайте или запускайте с `--dart-define=VYRUCHI_API=http://10.0.2.2:8080`. Для удалённого сервера укажите HTTPS-адрес тем же параметром. HTTP разрешён только для локальной отладки через loopback и адрес эмулятора.
 
 ## Фоновые уведомления Android
 
 1. В проекте Firebase зарегистрируйте приложение Android с идентификатором `ru.vyruchi.vyruchi`. Поместите выданный `google-services.json` в `mobile/android/app/`. Путь исключён из Git. Пересоберите и установите APK.
-2. На Go API задайте `VYRUCHI_FCM_PROJECT` с ID того же проекта Firebase. Используйте Application Default Credentials с правом отправки FCM. При локальном запуске Go можно указать путь к файлу через `GOOGLE_APPLICATION_CREDENTIALS`. Для Compose передайте обе переменные в сервис `api` и предоставьте этому контейнеру доступ к файлу только для чтения. Включённому push требуется PostgreSQL.
+2. На Go API задайте `VYRUCHI_FCM_PROJECT` с ID того же проекта Firebase. Используйте Application Default Credentials с правом отправки FCM. При локальном запуске Go можно указать путь к файлу через `GOOGLE_APPLICATION_CREDENTIALS`. Для Compose используйте overlay ниже. Файл должен быть читаем пользователю API с UID 65532. Включённому push требуется PostgreSQL.
 3. На устройстве или эмуляторе с сервисами Google Play откройте «Уведомления», включите «Уведомления Android» и подтвердите разрешение ОС. Сверните приложение. Из Web-демо под другой ролью измените статус поручения с участием выбранного профиля. Проверьте системную шторку и откройте уведомление.
 4. Выключите уведомления или смените профиль и повторите смену статуса для прежнего профиля. Новые события доступны соответствующим ролям внутри приложения.
+
+Команда из корня репозитория:
+
+```sh
+export VYRUCHI_FCM_PROJECT=your-project-id
+export VYRUCHI_FCM_CREDENTIALS=/absolute/path/firebase-adc.json
+docker compose -f compose.yaml -f compose.fcm.yaml up -d --build --wait
+```
+
+При ошибке доступа к файлу проверьте разрешения внутри контейнера командой `docker compose -f compose.yaml -f compose.fcm.yaml run --rm --no-deps --entrypoint sh api -c 'test -r "$GOOGLE_APPLICATION_CREDENTIALS"'`.
 
 Системное уведомление содержит общий текст. Адрес, список, сумма, фото и код остаются внутри авторизованного сценария. После принудительной остановки приложения через настройки Android для возобновления FCM откройте приложение. Сборка без `google-services.json` поддерживает локальные уведомления в открытом приложении и штатную ленту событий. [Документация Firebase Android](https://firebase.google.com/docs/cloud-messaging/android/get-started) · [Серверные учётные данные FCM](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
 

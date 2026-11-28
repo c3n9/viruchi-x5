@@ -114,3 +114,37 @@ func TestAndroidPushDeviceLifecycle(t *testing.T) {
 		t.Fatalf("invalid FCM registration was retained: count=%d err=%v", len(devices), err)
 	}
 }
+
+func TestPushCompletionRespectsCurrentLease(t *testing.T) {
+	ctx := t.Context()
+	store := openTestStore(t, testSchema(t))
+	id := uuid.New()
+	if err := store.SavePushDevice(ctx, id, demoConfig().Catalog.CustomerID, "registration-token-fixture"); err != nil {
+		t.Fatal(err)
+	}
+	devices, err := store.PushDevices(ctx)
+	if err != nil || len(devices) != 1 {
+		t.Fatalf("expected a device: count=%d err=%v", len(devices), err)
+	}
+	device := devices[0]
+	notice := application.Notice{ID: "delivery-lease", At: time.Now()}
+	claim := func(want int) {
+		t.Helper()
+		if got, err := store.ClaimPush(ctx, device, notice); got != want || err != nil {
+			t.Fatalf("claim = %d, %v; want %d", got, err, want)
+		}
+	}
+	finish := func(attempt int, sent bool) {
+		t.Helper()
+		if err := store.FinishPush(ctx, device, notice.ID, attempt, sent, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claim(1)
+	finish(1, false)
+	claim(2)
+	finish(1, false)
+	claim(0)
+	finish(2, true)
+	claim(0)
+}

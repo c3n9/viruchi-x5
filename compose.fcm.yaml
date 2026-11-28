@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      VYRUCHI_FCM_PROJECT: "${VYRUCHI_FCM_PROJECT:?Set the Firebase project ID}"
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase_adc
+    secrets:
+      - firebase_adc
+
+secrets:
+  firebase_adc:
+    file: "${VYRUCHI_FCM_CREDENTIALS:?Set the path to the Firebase ADC file}"

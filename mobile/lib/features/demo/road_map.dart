@@ -200,12 +200,31 @@ class _RoadMapState extends State<RoadMap> {
                       ],
                     ),
                   ),
-                  SimpleAttributionWidget(
-                    backgroundColor: Colors.white,
-                    source: const Text('OpenStreetMap contributors'),
-                    onTap: () => unawaited(
-                      launchUrl(
-                        Uri.parse('https://www.openstreetmap.org/copyright'),
+                  Positioned(
+                    left: 6,
+                    right: 6,
+                    bottom: 4,
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: VyruchiColors.forest,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          minimumSize: const Size(44, 28),
+                        ),
+                        onPressed: () => unawaited(
+                          launchUrl(
+                            Uri.parse(
+                              'https://www.openstreetmap.org/copyright',
+                            ),
+                          ),
+                        ),
+                        child: const Text(
+                          '© OpenStreetMap contributors',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 11),
+                        ),
                       ),
                     ),
                   ),

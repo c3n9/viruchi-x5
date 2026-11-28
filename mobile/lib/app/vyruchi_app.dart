@@ -23,7 +23,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'demo',
             builder: (context, state) => DemoHome(
               draft: state.extra as OrderDraft?,
-              openInbox: state.uri.queryParameters['inbox'] == '1',
+              inboxRequest: state.uri.queryParameters['inbox'],
             ),
           ),
           GoRoute(

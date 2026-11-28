@@ -14,10 +14,10 @@ import 'shelf_screen.dart';
 import 'tracking_panel.dart';
 
 class DemoHome extends StatefulWidget {
-  const DemoHome({super.key, this.draft, this.openInbox = false, this.api});
+  const DemoHome({super.key, this.draft, this.inboxRequest, this.api});
 
   final OrderDraft? draft;
-  final bool openInbox;
+  final String? inboxRequest;
   final DemoApi? api;
 
   @override
@@ -61,6 +61,22 @@ class _DemoHomeState extends State<DemoHome> {
   }
 
   @override
+  void didUpdateWidget(covariant DemoHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.inboxRequest != null &&
+        widget.inboxRequest != oldWidget.inboxRequest) {
+      _tab = 3;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final dashboard = ModalRoute.of(context);
+        if (dashboard != null && !dashboard.isCurrent) {
+          Navigator.of(context).popUntil((route) => route == dashboard);
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _poll?.cancel();
     api.close();
@@ -76,7 +92,10 @@ class _DemoHomeState extends State<DemoHome> {
       _fcmConfigured = settings['configured'] == true;
       _androidNotices = _pushProfile != null && settings['allowed'] == true;
     }
-    await _connect(_pushProfile ?? _profile, openInbox: widget.openInbox);
+    await _connect(
+      _pushProfile ?? _profile,
+      openInbox: widget.inboxRequest != null,
+    );
   }
 
   Future<void> _connect(String profile, {bool openInbox = false}) async {
@@ -109,7 +128,7 @@ class _DemoHomeState extends State<DemoHome> {
         await _setAndroidNotices(useNotices);
       }
     } catch (failure) {
-      if (mounted) setState(() => _failure = '$failure');
+      _showFailure(failure);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -193,10 +212,25 @@ class _DemoHomeState extends State<DemoHome> {
       await operation();
       await _pull();
     } catch (failure) {
-      if (mounted) setState(() => _failure = '$failure');
+      _showFailure(failure);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _showFailure(Object failure) {
+    if (!mounted) return;
+    setState(() {
+      _failure = '$failure';
+      if (failure is DemoError && failure.status == 401) {
+        _me = {};
+        _orders = [];
+        _nearby = [];
+        _notices = [];
+        _shelf = {};
+        _helperRoute = {};
+      }
+    });
   }
 
   Future<void> _tick() async {
@@ -218,9 +252,7 @@ class _DemoHomeState extends State<DemoHome> {
         await _run(_refreshPush);
       }
     } on DemoError catch (failure) {
-      if (mounted && failure.status == 401) {
-        setState(() => _failure = failure.message);
-      }
+      if (failure.status == 401) _showFailure(failure);
     } finally {
       _polling = false;
     }
@@ -332,7 +364,8 @@ class _DemoHomeState extends State<DemoHome> {
                     onChanged: _busy
                         ? null
                         : (value) {
-                            if (value != null && value != _profile) {
+                            if (value != null &&
+                                (value != _profile || _me.isEmpty)) {
                               unawaited(_connect(value));
                             }
                           },

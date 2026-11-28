@@ -26,5 +26,8 @@
 /promo/playwright-report/
 /promo/playwright/.cache/
 
-# Локальная конфигурация Firebase Android
+# Локальная конфигурация Firebase и подписи Android
 /mobile/android/app/google-services.json
+/mobile/android/key.properties
+*.jks
+*.keystore

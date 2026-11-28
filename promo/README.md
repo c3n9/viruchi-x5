@@ -24,6 +24,8 @@ Vite использует `/viruchi-x5/` по умолчанию. Для дру�
 
 ## GitHub Pages
 
+В проверенной публикации по адресу GitHub Pages отображался README репозитория. Интерактивная витрина появится там после переключения источника и запуска workflow. [Текущая страница проекта](https://c3n9.github.io/viruchi-x5/)
+
 Один раз выберите **GitHub Actions** в **Settings → Pages → Build and deployment → Source**. Проверки workflow **Промосайт** работают независимо от настройки Pages. Для публикации запустите workflow вручную на ветке `main`. Задача `deploy` проверит источник, соберёт сайт для настроенного базового пути и проверит эту сборку перед загрузкой. [Настройки репозитория](https://github.com/c3n9/viruchi-x5/settings/pages) · [Документация GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
 ## Дизайн и данные

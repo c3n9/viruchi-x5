@@ -44,12 +44,17 @@ class DemoApi {
   ).join();
 
   Future<Json> signIn(String profile) async {
+    _token = '';
     final session = await json(
       'POST',
       '/auth/demo-login',
       body: {'profile': profile},
     );
-    _token = session['access_token'] as String;
+    final token = session['access_token'];
+    if (token is! String || token.isEmpty) {
+      throw const DemoError('Сервер не вернул токен сессии.');
+    }
+    _token = token;
     return json('GET', '/me');
   }
 
@@ -123,7 +128,7 @@ class DemoApi {
     }
     String message = 'Ошибка сервера (${response.statusCode})';
     if (response.statusCode == 401) {
-      message = 'Сессия завершилась. Выберите свой демо-профиль ещё раз.';
+      message = 'Сессия завершилась. Обновите экран для повторного входа.';
     } else if (response.headers['content-type']?.contains('json') == true) {
       final title = _decode(response)['title'];
       if (title is String) message = title;

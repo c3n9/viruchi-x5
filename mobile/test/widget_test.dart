@@ -2,8 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyruchi/app/vyruchi_app.dart';
 import 'package:vyruchi/features/orders/domain/order_draft.dart';
+import 'package:vyruchi/main.dart' as entrypoint;
 
 void main() {
+  testWidgets('application entry point opens the home screen', (tester) async {
+    entrypoint.main();
+    await tester.pumpAndSettle();
+    expect(find.text('Создать заявку'), findsOneWidget);
+  });
+
   test('draft owns its cleaned list and rejects an empty address', () {
     final products = [' Молоко ', ''];
     final draft = OrderDraft(

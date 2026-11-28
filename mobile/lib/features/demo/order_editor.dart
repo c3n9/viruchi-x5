@@ -28,7 +28,7 @@ class _OrderEditorState extends State<OrderEditor> {
   late final TextEditingController _address;
   late final TextEditingController _products;
   late String _recipient;
-  late final String _createKey;
+  late String _createKey;
   Json? _requestBody;
   int _hours = 2;
   int _weight = 500;
@@ -102,7 +102,10 @@ class _OrderEditorState extends State<OrderEditor> {
       );
       if (mounted) Navigator.pop(context, order);
     } on DemoError catch (error) {
-      if (error.status != null && error.status! < 500) _requestBody = null;
+      if (error.status != null && error.status! < 500) {
+        _requestBody = null;
+        _createKey = widget.api.key();
+      }
       if (mounted) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _busy = false);
