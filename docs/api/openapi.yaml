@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: Выручи — локальный демо API
+  version: 0.1.0
+  description: Черновик, тестовая предоплата и принятие поручения. Суммы в копейках, валюта RUB, время в UTC.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - bearer: []
+paths:
+  /healthz:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Health' }
+  /readyz:
+    get:
+      operationId: readiness
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Health' }
+  /api/v1/auth/demo-login:
+    post:
+      operationId: demoLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile]
+              additionalProperties: false
+              properties:
+                profile: { enum: [customer, recipient, helper, helper-2] }
+      responses:
+        '200':
+          description: Демо-сессия на один час
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in]
+                properties:
+                  access_token: { type: string }
+                  token_type: { const: Bearer }
+                  expires_in: { const: 3600 }
+        '400': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/me:
+    get:
+      operationId: me
+      responses:
+        '200':
+          description: Роль и ID профиля. Заказчик получает доступные ID получателя, адреса и магазина демо-сценария.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, role]
+                properties:
+                  id: { $ref: '#/components/schemas/UUID' }
+                  role: { enum: [customer, recipient, helper] }
+                  recipient_id: { $ref: '#/components/schemas/UUID' }
+                  address_id: { $ref: '#/components/schemas/UUID' }
+                  store_id: { $ref: '#/components/schemas/UUID' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders:
+    post:
+      operationId: createOrder
+      description: Заказчик создаёт черновик для согласованного получателя из демо-каталога.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewOrder' }
+      responses:
+        '201':
+          description: Черновик создан
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    get:
+      operationId: getOrder
+      description: Доступно заказчику, получателю и назначенному помощнику.
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/nearby:
+    get:
+      operationId: nearbyOrders
+      description: Помощнику доступны оплаченные поручения одного синтетического района. Список скрывает адрес, ID получателя и ID помощника.
+      responses:
+        '200':
+          description: Список открытых поручений до конца их окна доставки
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/checkout:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    post:
+      operationId: checkoutOrder
+      description: Заказчик инициирует тестовую предоплату. До подтверждения заказ скрыт из ленты.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200': { $ref: '#/components/responses/PaymentResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/demo/payments/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    post:
+      operationId: confirmDemoPayment
+      description: Заказчик подтверждает запись симулятора по ID платежа. ID заказа и сумму берёт сервер.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200': { $ref: '#/components/responses/PaymentResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/claim:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    post:
+      operationId: claimOrder
+      description: Помощник подтверждает готовность авансировать корзину. Вместимость демо-маршрута — три заказа, до 4 кг суммарно, один магазин и пересекающиеся окна.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, advance_consent]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                advance_consent: { type: boolean, description: Для принятия требуется true. }
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    Resource:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Повтор того же запроса возвращает сохранённый результат. Изменение тела с тем же ключом для того же пользователя, пути и ресурса даёт 409.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+  responses:
+    Health:
+      description: Локальный сервер работает
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { const: ok }
+    Order:
+      description: Текущее состояние поручения либо результат повтора мутации
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Order' }
+    PaymentResult:
+      description: Состояние заказа и расчёт в симуляторе
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [order, payment]
+            properties:
+              order: { $ref: '#/components/schemas/Order' }
+              payment: { $ref: '#/components/schemas/Payment' }
+    Problem:
+      description: Ошибка операции
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Versioned:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: { type: integer, minimum: 1 }
+    Item:
+      type: object
+      additionalProperties: false
+      required: [name, quantity, unit]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        quantity: { type: integer, minimum: 1, maximum: 100 }
+        unit: { type: string, minLength: 1, maxLength: 20 }
+        expected_max_price: { type: integer, format: int64, minimum: 0, default: 0, description: Максимальная цена единицы в копейках. }
+        substitutions_allowed: { type: boolean, default: false }
+    NewOrder:
+      type: object
+      additionalProperties: false
+      required: [recipient_id, address_id, store_id, items, item_budget, window_end]
+      properties:
+        recipient_id: { $ref: '#/components/schemas/UUID' }
+        address_id: { $ref: '#/components/schemas/UUID' }
+        store_id: { $ref: '#/components/schemas/UUID' }
+        items: { type: array, minItems: 1, maxItems: 30, items: { $ref: '#/components/schemas/Item' } }
+        item_budget: { type: integer, format: int64, minimum: 1, maximum: 150000 }
+        reward: { type: integer, format: int64, minimum: 0, default: 0 }
+        weight_grams: { type: integer, minimum: 0, maximum: 2000, description: Если значение отсутствует или равно нулю, симулятор использует 500 г. }
+        window_start: { type: string, format: date-time, description: По умолчанию момент создания. }
+        window_end: { type: string, format: date-time }
+    Order:
+      type: object
+      required: [id, store_id, status, version, items, item_budget, reward, fee, total, weight_grams, window_start, window_end]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        recipient_id: { $ref: '#/components/schemas/UUID' }
+        address_id: { $ref: '#/components/schemas/UUID' }
+        store_id: { $ref: '#/components/schemas/UUID' }
+        helper_id: { $ref: '#/components/schemas/UUID' }
+        status: { enum: [draft, awaiting_payment, open, claimed] }
+        version: { type: integer, minimum: 1 }
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        item_budget: { type: integer, format: int64 }
+        reward: { type: integer, format: int64 }
+        fee: { const: 0 }
+        total: { type: integer, format: int64, description: Лимит на покупку плюс награда. }
+        weight_grams: { type: integer }
+        window_start: { type: string, format: date-time }
+        window_end: { type: string, format: date-time }
+    Payment:
+      type: object
+      required: [id, amount, currency, status, demo]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        amount: { type: integer, format: int64 }
+        currency: { const: RUB }
+        status: { enum: [pending, funded] }
+        demo: { const: true }
+    Problem:
+      type: object
+      required: [type, title, status, code, trace_id]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        trace_id: { $ref: '#/components/schemas/UUID' }

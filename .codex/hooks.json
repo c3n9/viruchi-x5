@@ -1,0 +1,17 @@
+{
+  "description": "Локальный учёт расхода Codex для «Выручи»",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const {execFileSync}=require('node:child_process'); const {join}=require('node:path'); const {pathToFileURL}=require('node:url'); const root=execFileSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'}).trim(); const script=join(root,'tools','x5-widget','save-usage.mjs'); process.argv=[process.execPath,script,'--hook']; import(pathToFileURL(script).href);\"",
+            "async": true,
+            "timeout": 22
+          }
+        ]
+      }
+    ]
+  }
+}
