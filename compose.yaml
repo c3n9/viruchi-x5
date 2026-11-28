@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: vyruchi
+      POSTGRES_USER: vyruchi
+      POSTGRES_PASSWORD: vyruchi-local
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vyruchi -d vyruchi"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      VYRUCHI_ADDR: "0.0.0.0:8080"
+      VYRUCHI_CONTAINER: "1"
+      VYRUCHI_DATABASE_URL: "postgres://vyruchi:vyruchi-local@db:5432/vyruchi?sslmode=disable"
+      VYRUCHI_WEB_DIR: /srv/web
+    ports:
+      - "127.0.0.1:${VYRUCHI_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

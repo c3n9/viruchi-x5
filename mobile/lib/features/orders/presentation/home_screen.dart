@@ -92,6 +92,12 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 16),
+        FilledButton.tonalIcon(
+          onPressed: () => context.push('/demo'),
+          icon: const Icon(Icons.groups_2_outlined),
+          label: const Text('Открыть приложение'),
+        ),
+        const SizedBox(height: 16),
         SectionCard(
           color: VyruchiColors.warm,
           child: Column(

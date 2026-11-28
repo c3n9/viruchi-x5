@@ -1,0 +1,17 @@
+**
+!backend/
+!backend/go.mod
+!backend/go.sum
+!backend/cmd/
+!backend/cmd/**
+!backend/internal/
+!backend/internal/**
+!mobile/
+!mobile/pubspec.yaml
+!mobile/pubspec.lock
+!mobile/lib/
+!mobile/lib/**
+!mobile/web/
+!mobile/web/**
+!mobile/assets/
+!mobile/assets/**

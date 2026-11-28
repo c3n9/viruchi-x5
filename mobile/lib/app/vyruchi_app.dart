@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
+import '../features/demo/demo_home.dart';
 import '../features/orders/application/draft_controller.dart';
 import '../features/orders/data/memory_draft_repository.dart';
+import '../features/orders/domain/order_draft.dart';
 import '../features/orders/presentation/draft_screen.dart';
 import '../features/orders/presentation/home_screen.dart';
 import '../features/orders/presentation/review_screen.dart';
@@ -17,6 +19,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/',
         builder: (context, state) => const HomeScreen(),
         routes: [
+          GoRoute(
+            path: 'demo',
+            builder: (context, state) =>
+                DemoHome(draft: state.extra as OrderDraft?),
+          ),
           GoRoute(
             path: 'order/new',
             builder: (context, state) => const DraftScreen(),

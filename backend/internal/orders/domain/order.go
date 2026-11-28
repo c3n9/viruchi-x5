@@ -40,6 +40,8 @@ type Item struct {
 type Details struct {
 	RecipientID uuid.UUID
 	AddressID   uuid.UUID
+	Address     string
+	Area        Point
 	StoreID     uuid.UUID
 	Items       []Item
 	ItemBudget  int64
@@ -57,6 +59,8 @@ type Order struct {
 	Version    int
 	PaymentID  uuid.UUID
 	HelperID   uuid.UUID
+	Delivery   Delivery
+	Events     []Event
 }
 
 func NewOrder(id, customerID uuid.UUID, details Details, now time.Time) (Order, error) {
@@ -69,7 +73,7 @@ func NewOrder(id, customerID uuid.UUID, details Details, now time.Time) (Order, 
 	if details.ItemBudget <= 0 || details.ItemBudget > MaxBudget || details.Reward < 0 ||
 		details.Reward > math.MaxInt64-details.ItemBudget || details.WeightGrams < 0 || details.WeightGrams > MaxOrderWeight ||
 		!details.WindowEnd.After(now) || !details.WindowEnd.After(details.WindowStart) ||
-		len(details.Items) == 0 || len(details.Items) > 30 {
+		len(details.Items) == 0 || len(details.Items) > 30 || utf8.RuneCountInString(details.Address) > 160 {
 		return Order{}, ErrInvalidOrder
 	}
 	items := make([]Item, len(details.Items))
@@ -85,6 +89,7 @@ func NewOrder(id, customerID uuid.UUID, details Details, now time.Time) (Order, 
 		items[i] = item
 	}
 	details.Items = items
+	details.Address = strings.TrimSpace(details.Address)
 	details.WindowStart = details.WindowStart.UTC()
 	details.WindowEnd = details.WindowEnd.UTC()
 	return Order{ID: id, CustomerID: customerID, Details: details, Status: Draft, Version: 1}, nil

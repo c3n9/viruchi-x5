@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Выручи — локальный демо API
-  version: 0.1.0
-  description: Черновик, тестовая предоплата и принятие поручения. Суммы в копейках, валюта RUB, время в UTC.
+  version: 0.2.0
+  description: Поручения, фотосверка, демо-расчёт, маршрут, уведомления и семейная полка. Суммы в копейках, валюта RUB, время в UTC.
 servers:
   - url: http://127.0.0.1:8080
 security:
@@ -33,7 +33,7 @@ paths:
               required: [profile]
               additionalProperties: false
               properties:
-                profile: { enum: [customer, recipient, helper, helper-2] }
+                profile: { enum: [customer, recipient, helper, helper-2, moderator] }
       responses:
         '200':
           description: Демо-сессия на один час
@@ -63,12 +63,25 @@ paths:
                 required: [id, role]
                 properties:
                   id: { $ref: '#/components/schemas/UUID' }
-                  role: { enum: [customer, recipient, helper] }
+                  role: { enum: [customer, recipient, helper, moderator] }
                   recipient_id: { $ref: '#/components/schemas/UUID' }
                   address_id: { $ref: '#/components/schemas/UUID' }
                   store_id: { $ref: '#/components/schemas/UUID' }
         '401': { $ref: '#/components/responses/Problem' }
   /api/v1/orders:
+    get:
+      operationId: listOrders
+      description: Поручения участника или открытые споры для модератора.
+      responses:
+        '200':
+          description: Доступные поручения
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Order' } }
+        default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createOrder
       description: Заказчик создаёт черновик для согласованного получателя из демо-каталога.
@@ -108,7 +121,19 @@ paths:
   /api/v1/orders/nearby:
     get:
       operationId: nearbyOrders
-      description: Помощнику доступны оплаченные поручения одного синтетического района. Список скрывает адрес, ID получателя и ID помощника.
+      description: PostGIS проверяет радиус для оплаченных поручений демо-района. Список скрывает адрес и участников.
+      parameters:
+        - name: latitude
+          in: query
+          description: Широта зоны поиска. Указывается вместе с долготой.
+          schema: { type: number, minimum: -90, maximum: 90, default: 55.417 }
+        - name: longitude
+          in: query
+          description: Долгота зоны поиска. Указывается вместе с широтой.
+          schema: { type: number, minimum: -180, maximum: 180, default: 37.385 }
+        - name: radius_m
+          in: query
+          schema: { type: integer, minimum: 100, maximum: 3000, default: 2500 }
       responses:
         '200':
           description: Список открытых поручений до конца их окна доставки
@@ -200,12 +225,252 @@ paths:
         '415': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/actions/{action}:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+      - $ref: '#/components/parameters/WorkflowKey'
+      - name: action
+        in: path
+        required: true
+        schema:
+          enum: [start-shopping, receipt, start-delivery, delay, position, stop-position, arrive, submit-review,
+            accept-review, dispute, confirm-delivery, resolve-accept, resolve-refund, cancel]
+    post:
+      operationId: applyOrderAction
+      description: Любой запрос требует текущую версию поручения. Фото загружаются через отдельный маршрут.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                actual: { type: integer, minimum: 1, description: Сумма чека в копейках для receipt }
+                reference: { type: string, minLength: 3, maxLength: 128 }
+                checks: { type: array, uniqueItems: true, items: { type: integer, minimum: 0 } }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                reason: { type: string, minLength: 1, maxLength: 280 }
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '200':
+          description: Поручение после перехода
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/code:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    post:
+      operationId: issueHandoffCode
+      description: Только назначенный получатель после фотосверки.
+      requestBody: { $ref: '#/components/requestBodies/EmptyJSON' }
+      responses:
+        '200':
+          description: Одноразовый код для назначенного помощника
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, expires_in]
+                properties:
+                  code: { type: string, pattern: '^[0-9]{6}$' }
+                  expires_in: { const: 900 }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/tracking:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    get:
+      operationId: trackOrder
+      responses:
+        '200':
+          description: Статус доставки и приблизительная точка, если помощник поделился ей в последние две минуты.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, delayed]
+                properties:
+                  status: { type: string }
+                  delayed: { type: boolean }
+                  position:
+                    type: object
+                    properties:
+                      latitude: { type: number }
+                      longitude: { type: number }
+                      at: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/evidence/{kind}:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+      - name: kind
+        in: path
+        required: true
+        schema: { enum: [receipt, delivery] }
+    put:
+      operationId: uploadEvidence
+      parameters:
+        - $ref: '#/components/parameters/WorkflowKey'
+        - name: X-Order-Version
+          in: header
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        description: JPEG или PNG до 2 МиБ и 3000 × 3000.
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Фото сохранено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getEvidence
+      responses:
+        '200':
+          description: Фото JPEG после удаления метаданных
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}/replenish:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    post:
+      operationId: replenishShelf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, items: { type: integer, minimum: 0 } }
+      responses:
+        '204': { description: Выбранные принятые продукты отмечены на полке }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/notices:
+    get:
+      operationId: listNotices
+      responses:
+        '200':
+          description: События текущего профиля
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        order_id: { $ref: '#/components/schemas/UUID' }
+                        at: { type: string, format: date-time }
+                        read: { type: boolean }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/notices/read:
+    post:
+      operationId: markNotices
+      requestBody: { $ref: '#/components/requestBodies/EmptyJSON' }
+      responses:
+        '204': { description: Доступные события отмечены прочитанными }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/shelves:
+    get:
+      operationId: listShelves
+      responses:
+        '200':
+          description: Своя полка и разрешённые разделы общих полок
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shelves: { type: array, items: { $ref: '#/components/schemas/Shelf' } }
+                  invitations: { type: array, items: { $ref: '#/components/schemas/ShelfInvitation' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/shelves/{id}/items:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    put:
+      operationId: changeShelfStock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Stock' }
+      responses:
+        '200':
+          description: Новая версия отметки о запасе
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stock' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/shelves/invitations:
+    post:
+      operationId: inviteToShelf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShelfAccess' }
+      responses:
+        '201':
+          description: Приглашение действует сутки
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShelfInvitation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/shelves/invitations/{id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+    post:
+      operationId: acceptShelfInvite
+      requestBody: { $ref: '#/components/requestBodies/EmptyJSON' }
+      responses:
+        '204': { description: Приглашение принято адресатом }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/shelves/shares/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Resource'
+      - name: category
+        in: query
+        schema: { enum: [food, medicine] }
+        description: Раздел для отзыва. Если пропустить, будут отозваны оба.
+    delete:
+      operationId: revokeShelfShare
+      responses:
+        '204': { description: Права отозваны }
+        default: { $ref: '#/components/responses/Problem' }
 components:
+  requestBodies:
+    EmptyJSON:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: false }
   securitySchemes:
     bearer:
       type: http
       scheme: bearer
   parameters:
+    WorkflowKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
     Resource:
       name: id
       in: path
@@ -248,6 +513,42 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    Stock:
+      type: object
+      required: [category, status, version]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        name: { type: string, maxLength: 100 }
+        category: { enum: [food, medicine] }
+        status: { enum: [unknown, in_stock, running_low, out_of_stock] }
+        version: { type: integer, minimum: 0 }
+        updated_at: { type: string, format: date-time }
+        author: { $ref: '#/components/schemas/UUID' }
+    ShelfAccess:
+      type: object
+      required: [member]
+      properties:
+        member: { $ref: '#/components/schemas/UUID' }
+        food: { enum: ['', view, edit] }
+        medicine: { enum: ['', view, edit] }
+    ShelfInvitation:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        owner: { $ref: '#/components/schemas/UUID' }
+        access: { $ref: '#/components/schemas/ShelfAccess' }
+        expires_at: { type: string, format: date-time }
+    Shelf:
+      type: object
+      properties:
+        owner: { $ref: '#/components/schemas/UUID' }
+        own: { type: boolean }
+        items:
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/Stock' }
+        access: { $ref: '#/components/schemas/ShelfAccess' }
+        shares: { type: array, items: { $ref: '#/components/schemas/ShelfAccess' } }
+        pending: { type: array, items: { $ref: '#/components/schemas/ShelfInvitation' } }
     UUID: { type: string, format: uuid }
     Versioned:
       type: object
@@ -270,6 +571,7 @@ components:
       additionalProperties: false
       required: [recipient_id, address_id, store_id, items, item_budget, window_end]
       properties:
+        address: { type: string, maxLength: 160 }
         recipient_id: { $ref: '#/components/schemas/UUID' }
         address_id: { $ref: '#/components/schemas/UUID' }
         store_id: { $ref: '#/components/schemas/UUID' }
@@ -284,11 +586,14 @@ components:
       required: [id, store_id, status, version, items, item_budget, reward, fee, total, weight_grams, window_start, window_end]
       properties:
         id: { $ref: '#/components/schemas/UUID' }
+        customer_id: { $ref: '#/components/schemas/UUID' }
+        payment_id: { $ref: '#/components/schemas/UUID' }
+        address: { type: string }
         recipient_id: { $ref: '#/components/schemas/UUID' }
         address_id: { $ref: '#/components/schemas/UUID' }
         store_id: { $ref: '#/components/schemas/UUID' }
         helper_id: { $ref: '#/components/schemas/UUID' }
-        status: { enum: [draft, awaiting_payment, open, claimed] }
+        status: { enum: [draft, awaiting_payment, open, claimed, shopping, bought, delivering, arrived, reviewing, accepted, completed, disputed, cancelled] }
         version: { type: integer, minimum: 1 }
         items: { type: array, items: { $ref: '#/components/schemas/Item' } }
         item_budget: { type: integer, format: int64 }
@@ -298,6 +603,25 @@ components:
         weight_grams: { type: integer }
         window_start: { type: string, format: date-time }
         window_end: { type: string, format: date-time }
+        delivery:
+          type: object
+          properties:
+            actual: { type: integer, format: int64 }
+            payout: { type: integer, format: int64 }
+            refund: { type: integer, format: int64 }
+            receipt_photo: { type: boolean }
+            photo: { type: boolean }
+            delayed: { type: boolean }
+            problem: { type: string }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              version: { type: integer }
+              action: { type: string }
+              status: { type: string }
+              at: { type: string, format: date-time }
     Payment:
       type: object
       required: [id, amount, currency, status, demo]
@@ -305,7 +629,7 @@ components:
         id: { $ref: '#/components/schemas/UUID' }
         amount: { type: integer, format: int64 }
         currency: { const: RUB }
-        status: { enum: [pending, funded] }
+        status: { enum: [pending, funded, settled, refunded, voided] }
         demo: { const: true }
     Problem:
       type: object

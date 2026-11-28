@@ -1,0 +1,42 @@
+name: Приложение и API
+
+on:
+  pull_request:
+    paths: ['backend/**', 'mobile/**', 'promo/playwright.app.config.js', 'promo/tests/app/**', 'promo/package*.json', 'Dockerfile', '.dockerignore', 'compose.yaml', '.github/workflows/app.yml']
+  push:
+    branches: [main, 'codex/**']
+    paths: ['backend/**', 'mobile/**', 'promo/playwright.app.config.js', 'promo/tests/app/**', 'promo/package*.json', 'Dockerfile', '.dockerignore', 'compose.yaml', '.github/workflows/app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.19.0'
+          cache: npm
+          cache-dependency-path: promo/package-lock.json
+      - run: docker compose up -d --build --wait
+      - run: docker build --target backend -t vyruchi-go-tests .
+      - name: Run Go tests against PostGIS
+        run: |
+          network=$(docker inspect "$(docker compose ps -q db)" --format '{{.HostConfig.NetworkMode}}')
+          docker run --rm --network "$network" \
+            -e 'VYRUCHI_TEST_DATABASE_URL=postgres://vyruchi:vyruchi-local@db:5432/vyruchi?sslmode=disable' \
+            vyruchi-go-tests go test -race -covermode=atomic -coverpkg=./... ./...
+          docker run --rm vyruchi-go-tests go vet ./...
+      - working-directory: promo
+        run: npm ci
+      - working-directory: promo
+        run: npx --no-install playwright install --with-deps chromium
+      - working-directory: promo
+        run: npm run test:app
+      - if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down
