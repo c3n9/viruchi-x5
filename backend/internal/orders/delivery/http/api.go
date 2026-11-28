@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,11 +48,25 @@ func (a *API) Handler() http.Handler {
 	mux.Post("/api/v1/auth/demo-login", a.login)
 	mux.Get("/api/v1/me", a.requireActor(a.me))
 	mux.Post("/api/v1/orders", a.requireActor(a.create))
+	mux.Get("/api/v1/orders", a.requireActor(a.list))
 	mux.Get("/api/v1/orders/nearby", a.requireActor(a.nearby))
 	mux.Get("/api/v1/orders/{id}", a.requireActor(a.get))
 	mux.Post("/api/v1/orders/{id}/checkout", a.requireActor(a.checkout))
 	mux.Post("/api/v1/demo/payments/{id}/confirm", a.requireActor(a.confirm))
 	mux.Post("/api/v1/orders/{id}/claim", a.requireActor(a.claim))
+	mux.Post("/api/v1/orders/{id}/actions/{action}", a.requireActor(a.action))
+	mux.Post("/api/v1/orders/{id}/code", a.requireActor(a.issueCode))
+	mux.Get("/api/v1/orders/{id}/tracking", a.requireActor(a.tracking))
+	mux.Get("/api/v1/orders/{id}/evidence/{kind}", a.requireActor(a.evidence))
+	mux.Put("/api/v1/orders/{id}/evidence/{kind}", a.requireActor(a.uploadEvidence))
+	mux.Post("/api/v1/orders/{id}/replenish", a.requireActor(a.replenish))
+	mux.Get("/api/v1/notices", a.requireActor(a.notices))
+	mux.Post("/api/v1/notices/read", a.requireActor(a.readNotices))
+	mux.Get("/api/v1/shelves", a.requireActor(a.shelves))
+	mux.Put("/api/v1/shelves/{id}/items", a.requireActor(a.changeStock))
+	mux.Post("/api/v1/shelves/invitations", a.requireActor(a.invite))
+	mux.Post("/api/v1/shelves/invitations/{id}/accept", a.requireActor(a.acceptInvite))
+	mux.Delete("/api/v1/shelves/shares/{id}", a.requireActor(a.revoke))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
@@ -120,7 +135,15 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, actor application.A
 	if !decode(w, r, &input) {
 		return
 	}
-	order, err := a.orders.Create(r.Context(), actor, input.details())
+	key := ""
+	if r.Header.Get("Idempotency-Key") != "" {
+		var ok bool
+		key, ok = idempotencyKey(w, r)
+		if !ok {
+			return
+		}
+	}
+	order, err := a.orders.Create(r.Context(), actor, input.details(), key)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -139,11 +162,35 @@ func (a *API) get(w http.ResponseWriter, r *http.Request, actor application.Acto
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, 200, orderResponse(order, true))
+	view := orderResponse(order, true)
+	if actor.ID != order.CustomerID {
+		view.PaymentID = nil
+	}
+	writeJSON(w, 200, view)
 }
 
 func (a *API) nearby(w http.ResponseWriter, r *http.Request, actor application.Actor) {
-	orders, err := a.orders.Nearby(r.Context(), actor)
+	area := domain.DemoStorePoint()
+	radius := 2500.0
+	query := r.URL.Query()
+	if query.Has("latitude") || query.Has("longitude") {
+		lat, latErr := strconv.ParseFloat(query.Get("latitude"), 64)
+		lon, lonErr := strconv.ParseFloat(query.Get("longitude"), 64)
+		if latErr != nil || lonErr != nil {
+			writeError(w, domain.ErrInvalidOrder)
+			return
+		}
+		area = domain.Point{Latitude: lat, Longitude: lon}
+	}
+	if query.Has("radius_m") {
+		meters, err := strconv.Atoi(query.Get("radius_m"))
+		if err != nil {
+			writeError(w, domain.ErrInvalidOrder)
+			return
+		}
+		radius = float64(meters)
+	}
+	orders, err := a.orders.Nearby(r.Context(), actor, area, radius)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -192,21 +239,33 @@ func (a *API) claim(w http.ResponseWriter, r *http.Request, actor application.Ac
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, 200, orderResponse(result.Order, true))
+	view := orderResponse(result.Order, true)
+	view.PaymentID = nil
+	writeJSON(w, 200, view)
 }
 
 func mutation(w http.ResponseWriter, r *http.Request, input any) (uuid.UUID, string, bool) {
+	id, key, ok := mutationHeaders(w, r)
+	return id, key, ok && decode(w, r, input)
+}
+
+func mutationHeaders(w http.ResponseWriter, r *http.Request) (uuid.UUID, string, bool) {
 	id, ok := resourceID(w, r)
 	if !ok {
 		return id, "", false
 	}
+	key, ok := idempotencyKey(w, r)
+	return id, key, ok
+}
+
+func idempotencyKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 	values := r.Header.Values("Idempotency-Key")
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if len(values) != 1 || key == "" || len(key) > 128 || strings.ContainsAny(key, ", \t") {
 		writeProblem(w, 400, "invalid-idempotency-key", "Нужен один Idempotency-Key длиной до 128 символов")
-		return id, "", false
+		return "", false
 	}
-	return id, key, decode(w, r, input)
+	return key, true
 }
 
 func validVersion(w http.ResponseWriter, version int) bool {
@@ -298,6 +357,14 @@ func writeError(w http.ResponseWriter, err error) {
 		writeProblem(w, 409, "helper-batch-full", err.Error())
 	case errors.Is(err, application.ErrIncompatible):
 		writeProblem(w, 409, "helper-route-incompatible", err.Error())
+	case errors.Is(err, domain.ErrInvalidDelivery), errors.Is(err, application.ErrInvalidShelf):
+		writeProblem(w, 422, "invalid-details", err.Error())
+	case errors.Is(err, application.ErrCodeLocked):
+		writeProblem(w, 429, "delivery-code-locked", err.Error())
+	case errors.Is(err, application.ErrCode):
+		writeProblem(w, 422, "invalid-delivery-code", err.Error())
+	case errors.Is(err, application.ErrReceiptUsed):
+		writeProblem(w, 409, "receipt-already-used", err.Error())
 	default:
 		writeProblem(w, 503, "unavailable", "Сервис временно недоступен")
 	}

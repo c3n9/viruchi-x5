@@ -72,6 +72,13 @@ class ReviewScreen extends ConsumerWidget {
           ),
         ],
         const SizedBox(height: 22),
+        if (draft != null) ...[
+          FilledButton(
+            onPressed: () => context.push('/demo', extra: draft),
+            child: const Text('Перейти к бюджету и оплате'),
+          ),
+          const SizedBox(height: 10),
+        ],
         FilledButton(
           onPressed: () => context.go('/'),
           child: const Text('На главную'),

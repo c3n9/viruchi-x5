@@ -1,10 +1,12 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	orderhttp "github.com/c3n9/viruchi-x5/backend/internal/orders/delivery/http"
 	"github.com/c3n9/viruchi-x5/backend/internal/orders/infrastructure"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 )
@@ -23,14 +26,14 @@ func TestAPIComposition(t *testing.T) {
 	}
 	app := fxtest.New(t, fx.Supply(Config{Address: "127.0.0.1:0"}), APIModule)
 	app.RequireStart().RequireStop()
-	if _, err := newServer(nil, Config{Address: "0.0.0.0:8080"}); err == nil {
+	if _, err := newServer(nil, Config{Address: "0.0.0.0:8080"}, nil); err == nil {
 		t.Fatal("demo server accepted a public bind address")
 	}
 }
 
 func TestDemoOrderFromDraftToClaim(t *testing.T) {
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
-	api := testAPI(func() time.Time { return now })
+	api := testAPI(t, func() time.Time { return now })
 	customer := login(t, api, "customer")
 	recipient := login(t, api, "recipient")
 	helpers := []string{login(t, api, "helper"), login(t, api, "helper-2")}
@@ -124,7 +127,7 @@ func TestDemoOrderFromDraftToClaim(t *testing.T) {
 
 func TestClaimCompatibleOrdersAndCapacity(t *testing.T) {
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
-	api := testAPI(func() time.Time { return now })
+	api := testAPI(t, func() time.Time { return now })
 	customer := login(t, api, "customer")
 	helper := login(t, api, "helper")
 	const claim = `{"version":3,"advance_consent":true}`
@@ -164,7 +167,7 @@ func TestClaimCompatibleOrdersAndCapacity(t *testing.T) {
 
 func TestOrderRequestValidation(t *testing.T) {
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
-	api := testAPI(func() time.Time { return now })
+	api := testAPI(t, func() time.Time { return now })
 	customer := login(t, api, "customer")
 	path := "/api/v1/orders"
 	good := draft(now.Add(time.Hour))
@@ -202,12 +205,66 @@ type paymentResult struct {
 	} `json:"payment"`
 }
 
-func testAPI(now func() time.Time) http.Handler {
+func apiWithStore(store application.UnitOfWork, now func() time.Time) http.Handler {
 	config := demoConfig()
-	service := application.NewService(infrastructure.NewMemoryStore(), config.Catalog, demoBatchLimits(), now, uuid.New)
+	service := application.NewService(store, config.Catalog, demoBatchLimits(), now, uuid.New)
 	return orderhttp.New(service, config, now).Handler()
 }
 
+func testAPI(t *testing.T, now func() time.Time) http.Handler {
+	t.Helper()
+	if os.Getenv("VYRUCHI_TEST_DATABASE_URL") == "" {
+		return apiWithStore(infrastructure.NewMemoryStore(), now)
+	}
+	return apiWithStore(openTestStore(t, testSchema(t)), now)
+}
+
+func testSchema(t *testing.T) string {
+	t.Helper()
+	dsn := os.Getenv("VYRUCHI_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set VYRUCHI_TEST_DATABASE_URL to run PostgreSQL tests")
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	identifier := pgx.Identifier{schema}.Sanitize()
+	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
+		_ = conn.Close(ctx)
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	separator := "?"
+	if strings.Contains(dsn, "?") {
+		separator = "&"
+	}
+	return dsn + separator + "search_path=" + schema
+}
+
+func openTestStore(t *testing.T, dsn string) *infrastructure.Postgres {
+	t.Helper()
+	store, err := infrastructure.OpenPostgres(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(store.Close)
+	return store
+}
 func request(handler http.Handler, method, path, token, key, body string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {

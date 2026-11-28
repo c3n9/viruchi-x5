@@ -2,7 +2,31 @@
 
 ## Flutter Web
 
-Снимки работающей сборки 0.1.0 в Chromium. Размер экрана — 390 × 844, все данные вымышлены.
+Работающая сборка 0.2.0 в Chromium с Go API и PostgreSQL/PostGIS. Размер окна 390 × 844. Все данные вымышлены.
+
+| Файл | Что видно |
+| --- | --- |
+| [11-web-order.png](11-web-order.png) | Заявка для близкого со списком покупок |
+| [12-web-funded.png](12-web-funded.png) | Поручение после демо-предоплаты |
+| [13-web-tracking.png](13-web-tracking.png) | Маршрут помощника и сообщение о задержке |
+| [14-web-review.png](14-web-review.png) | Чек, фото и сверка отдельных позиций |
+| [15-web-settlement.png](15-web-settlement.png) | Начисление 1 020 ₽ и возврат 130 ₽ |
+| [16-web-shelf.png](16-web-shelf.png) | Продуктовая полка после выборочного пополнения |
+| [17-web-inbox.png](17-web-inbox.png) | Статусы поручения в уведомлениях получателя |
+| [20-web-evidence.png](20-web-evidence.png) | Открытое фото из карточки получателя |
+
+## Android
+
+Установленный APK 0.2.0+2 на Pixel API 36, 1080 × 2400. Приложение обращается к Go API и PostGIS через ADB reverse.
+
+| Файл | Что видно |
+| --- | --- |
+| [18-android-orders.png](18-android-orders.png) | Поручения и переключение демо-профилей |
+| [19-android-funded.png](19-android-funded.png) | Созданное с Android поручение после демо-предоплаты |
+
+## Архив Flutter Web 0.1.0
+
+Сборка с локальным черновиком. Chromium, 390 × 844.
 
 | Файл | Что видно |
 | --- | --- |

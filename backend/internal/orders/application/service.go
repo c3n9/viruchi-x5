@@ -2,6 +2,10 @@ package application
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -17,6 +21,7 @@ const (
 	Customer  Role = "customer"
 	Recipient Role = "recipient"
 	Helper    Role = "helper"
+	Moderator Role = "moderator"
 )
 
 type Actor struct {
@@ -45,8 +50,11 @@ var (
 type PaymentStatus string
 
 const (
-	Pending PaymentStatus = "pending"
-	Funded  PaymentStatus = "funded"
+	Pending  PaymentStatus = "pending"
+	Funded   PaymentStatus = "funded"
+	Settled  PaymentStatus = "settled"
+	Refunded PaymentStatus = "refunded"
+	Voided   PaymentStatus = "voided"
 )
 
 type Payment struct {
@@ -70,14 +78,17 @@ type Mutation struct {
 }
 
 type RecordedMutation struct {
-	Version int
-	Consent bool
-	Result  Result
+	Version     int
+	Consent     bool
+	Result      Result
+	Fingerprint string
 }
 
 type Reader interface {
 	Order(uuid.UUID) (domain.Order, bool)
-	Orders() []domain.Order
+	Orders(OrderQuery) []domain.Order
+	Shelf(uuid.UUID) (Shelf, bool)
+	NoticeReads(uuid.UUID) map[string]bool
 }
 
 type Transaction interface {
@@ -87,6 +98,25 @@ type Transaction interface {
 	PutPayment(Payment)
 	Mutation(Mutation) (RecordedMutation, bool)
 	PutMutation(Mutation, RecordedMutation)
+	PutShelf(Shelf)
+	MarkNotices(uuid.UUID, []string)
+	ReceiptUsed(string, uuid.UUID) bool
+	ClearExpiredLocations(time.Time)
+}
+
+type OrderQuery struct {
+	Participant uuid.UUID
+	Helper      uuid.UUID
+	Statuses    []domain.Status
+	Area        *domain.Point
+	Radius      float64
+}
+
+func (q OrderQuery) Matches(o domain.Order) bool {
+	return (q.Participant == uuid.Nil || o.Participant(q.Participant)) &&
+		(q.Helper == uuid.Nil || o.HelperID == q.Helper) &&
+		(len(q.Statuses) == 0 || slices.Contains(q.Statuses, o.Status)) &&
+		(q.Area == nil || q.Area.Distance(o.Details.Area) <= q.Radius)
 }
 
 type UnitOfWork interface {
@@ -100,23 +130,54 @@ type Service struct {
 	limits  BatchLimits
 	now     func() time.Time
 	newID   func() uuid.UUID
+	codeKey [32]byte
 }
 
 func NewService(store UnitOfWork, catalog DemoCatalog, limits BatchLimits, now func() time.Time, newID func() uuid.UUID) *Service {
-	return &Service{store: store, catalog: catalog, limits: limits, now: now, newID: newID}
+	s := &Service{store: store, catalog: catalog, limits: limits, now: now, newID: newID}
+	rand.Read(s.codeKey[:])
+	if persistent, ok := store.(interface{ CodeKey() [32]byte }); ok {
+		s.codeKey = persistent.CodeKey()
+	}
+	return s
 }
 
-func (s *Service) Create(ctx context.Context, actor Actor, details domain.Details) (domain.Order, error) {
-	if actor.Role != Customer || actor.ID != s.catalog.CustomerID || details.RecipientID != s.catalog.RecipientID ||
+func (s *Service) Create(ctx context.Context, actor Actor, details domain.Details, key string) (domain.Order, error) {
+	if actor.Role != Customer || actor.ID != s.catalog.CustomerID ||
+		(details.RecipientID != s.catalog.RecipientID && details.RecipientID != actor.ID) ||
 		details.AddressID != s.catalog.AddressID || details.StoreID != s.catalog.StoreID {
 		return domain.Order{}, ErrForbidden
 	}
-	order, err := domain.NewOrder(s.newID(), actor.ID, details, s.now())
-	if err != nil {
-		return domain.Order{}, err
-	}
-	err = s.store.Within(ctx, func(tx Transaction) error {
+	input, _ := json.Marshal(details)
+	hash := sha256.Sum256(input)
+	fingerprint := hex.EncodeToString(hash[:])
+	request := Mutation{actor.ID, uuid.Nil, "create", key}
+	var order domain.Order
+	err := s.store.Within(ctx, func(tx Transaction) error {
+		if key != "" {
+			if saved, found := tx.Mutation(request); found {
+				if saved.Fingerprint != fingerprint {
+					return ErrKeyConflict
+				}
+				order = saved.Result.Order
+				return nil
+			}
+		}
+		now := s.now()
+		created, err := domain.NewOrder(s.newID(), actor.ID, details, now)
+		if err != nil {
+			return err
+		}
+		order = created
+		if order.Details.Address == "" {
+			order.Details.Address = "Зелёный посёлок, Демо-улица, 12"
+		}
+		order.Details.Area = domain.DemoDeliveryArea(order.Details.Address)
+		order.Event("created", now)
 		tx.PutOrder(order)
+		if key != "" {
+			tx.PutMutation(request, RecordedMutation{Fingerprint: fingerprint, Result: Result{Order: order}})
+		}
 		return nil
 	})
 	return order, err
@@ -127,7 +188,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, id uuid.UUID) (domain.Or
 	err := s.store.View(ctx, func(tx Reader) error {
 		var found bool
 		order, found = tx.Order(id)
-		if !found || (actor.ID != order.CustomerID && actor.ID != order.Details.RecipientID && actor.ID != order.HelperID) {
+		if !found || (!order.Participant(actor.ID) && !(actor.Role == Moderator && order.Status == domain.Disputed)) {
 			return ErrNotFound
 		}
 		return nil
@@ -135,14 +196,17 @@ func (s *Service) Get(ctx context.Context, actor Actor, id uuid.UUID) (domain.Or
 	return order, err
 }
 
-func (s *Service) Nearby(ctx context.Context, actor Actor) ([]domain.Order, error) {
+func (s *Service) Nearby(ctx context.Context, actor Actor, area domain.Point, radius float64) ([]domain.Order, error) {
 	if actor.Role != Helper {
 		return nil, ErrForbidden
+	}
+	if !area.Valid() || radius < 100 || radius > 3000 {
+		return nil, domain.ErrInvalidOrder
 	}
 	orders := make([]domain.Order, 0)
 	err := s.store.View(ctx, func(tx Reader) error {
 		now := s.now()
-		for _, order := range tx.Orders() {
+		for _, order := range tx.Orders(OrderQuery{Statuses: []domain.Status{domain.Open}, Area: &area, Radius: radius}) {
 			if order.Status == domain.Open && order.Details.WindowEnd.After(now) {
 				orders = append(orders, order)
 			}
@@ -171,6 +235,7 @@ func (s *Service) Checkout(ctx context.Context, actor Actor, id uuid.UUID, versi
 		if err := order.StartCheckout(payment.ID, version, s.now()); err != nil {
 			return Result{}, err
 		}
+		order.Event("checkout", s.now())
 		tx.PutPayment(payment)
 		tx.PutOrder(order)
 		return Result{Order: order, Payment: payment}, nil
@@ -195,6 +260,7 @@ func (s *Service) ConfirmDemoPayment(ctx context.Context, actor Actor, id uuid.U
 				return Result{}, err
 			}
 			payment.Status = Funded
+			order.Event("funded", s.now())
 			tx.PutPayment(payment)
 			tx.PutOrder(order)
 		}
@@ -222,13 +288,12 @@ func (s *Service) Claim(ctx context.Context, actor Actor, id uuid.UUID, version 
 			return Result{}, err
 		}
 		count, weight := 1, order.Details.WeightGrams
-		for _, active := range tx.Orders() {
-			if active.HelperID != actor.ID || active.Status != domain.Claimed {
+		for _, active := range tx.Orders(OrderQuery{Helper: actor.ID}) {
+			if active.HelperID != actor.ID || !active.Active() {
 				continue
 			}
-			// This demo has one store and one delivery zone. A route planner will verify actual stops.
 			if active.Details.StoreID != order.Details.StoreID || !active.Details.WindowStart.Before(order.Details.WindowEnd) ||
-				!order.Details.WindowStart.Before(active.Details.WindowEnd) {
+				!order.Details.WindowStart.Before(active.Details.WindowEnd) || active.Details.Area.Distance(order.Details.Area) > 2000 {
 				return Result{}, ErrIncompatible
 			}
 			count++
@@ -237,6 +302,7 @@ func (s *Service) Claim(ctx context.Context, actor Actor, id uuid.UUID, version 
 		if count > s.limits.MaxOrders || weight > s.limits.MaxWeightGrams {
 			return Result{}, ErrBatchFull
 		}
+		order.Event("claimed", s.now())
 		tx.PutOrder(order)
 		return Result{Order: order}, nil
 	})

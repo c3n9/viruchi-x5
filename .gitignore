@@ -4,6 +4,7 @@
 !.env.example
 !.env.*.example
 /.tmp/
+/backend/.tmp/
 
 # Codex и X5
 /.x5-usage/
