@@ -1,0 +1,693 @@
+diff --git a/.codex-plugin/plugin.json b/.codex-plugin/plugin.json
+index 2b81eb0..977c979 100644
+--- a/.codex-plugin/plugin.json
++++ b/.codex-plugin/plugin.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "x5-grechka-widget",
+-  "version": "0.2.0",
++  "version": "0.3.0",
+   "description": "Сколько съел твой Codex: токены за день в пачках гречки и других продуктах",
+   "author": { "name": "x5" },
+   "requires_local_executor": true,
+@@ -10,7 +10,7 @@
+   "interface": {
+     "displayName": "X5 Клуб",
+     "shortDescription": "Сколько съел твой Codex?",
+-    "longDescription": "Исходная карточка X5 Клуба с дневным счётчиком токенов локального Codex, пятью продуктами, запасами и чеком.",
++    "longDescription": "Карточка X5 Клуба с учётом токенов локального Codex по проекту, пятью продуктами, запасами и чеком.",
+     "developerName": "x5",
+     "category": "Productivity",
+     "capabilities": ["Interactive", "Read", "Write"],
+diff --git a/README.md b/README.md
+index 293459b..c1d3d90 100644
+--- a/README.md
++++ b/README.md
+@@ -37,6 +37,14 @@ codex plugin add x5-grechka-widget@x5-codex-local
+ 
+ Выбранный продукт хранится в `~/.codex/x5-grechka-widget/product.json`; `CODEX_HOME` меняет корень, `X5_WIDGET_DATA_DIR` — папку настроек виджета. Сумма токенов восстанавливается из журналов при запуске. Удаление журналов уменьшает доступную статистику. Плагин не обращается к X5 или OpenAI по сети; ссылка на «Пятёрочку» открывается только при нажатии.
+ 
++### Учёт конкурсного проекта
++
++Откройте «Настроить учёт по проекту» в карточке. Введите абсолютный путь к репозиторию и первый день учёта. Настройки хранятся локально в `project.json` рядом с `product.json`. Карточка показывает токены выбранного проекта за сегодня. Ниже видны токены и целые пачки гречки за весь период. В чеке есть разбивка по календарным дням компьютера.
++
++Фильтр использует рабочую папку из `turn_context.cwd`, а до первой записи `turn_context` — из `session_meta.cwd`. Учитываются выбранная папка и её подпапки. Для отдельного checkout или worktree за пределами выбранной папки укажите его собственный путь. При смене папки внутри чата расход относится к текущему контексту. Записи без рабочей папки пропускаются. Унаследованные и архивные копии одного события учитываются один раз. Для первого начисления используются предыдущие события той же сессии. Пачки за период рассчитываются из общей суммы, по 1 000 токенов за пачку с округлением вниз.
++
++Для заявки сохраните скриншот с проектом и периодом и приложите разбивку из чека. В чек попадают только даты и рассчитанные суммы, без команд, запросов и ответов.
++
+ ### Разработка и проверка
+ 
+ ```powershell
+diff --git a/codex/model.ts b/codex/model.ts
+index 5e7185d..bbad924 100644
+--- a/codex/model.ts
++++ b/codex/model.ts
+@@ -8,6 +8,7 @@ export type Snapshot = {
+   fill: { percent: number; source: 'limit' | 'context' } | null
+   available: boolean
+   warnings: string[]
++  project?: { name: string; from: string; totalTokens: number; days: { date: string; tokens: number }[] } | null
+ }
+ 
+ export function presentation(snapshot: Snapshot, product: string) {
+@@ -19,8 +20,10 @@ export function presentation(snapshot: Snapshot, product: string) {
+   const unitsLabel = `${plural(n, p.forms)}${p.of}`
+   const moodLabel = (snapshot.fill ? `Запасы — ${mood(percent)}` : 'Запасы — ждём первый ответ') +
+     (snapshot.fill?.source === 'context' ? ' (контекст)' : '')
++  const project = snapshot.project && { ...snapshot.project,
++    grechkaPacks: Math.floor(snapshot.project.totalTokens / PRODUCTS.grechka.per) }
+   return {
+-    ...snapshot, product, count: n, unitsLabel, percent, moodLabel,
++    ...snapshot, project, product, count: n, unitsLabel, percent, moodLabel,
+     alt: `Сегодня ${fmt(snapshot.tokens)} токенов — это как ${fmt(n)} ${unitsLabel}. Запасы: ${percent}%`,
+     svg: cardSvg({ tokens: fmt(snapshot.tokens), count: fmt(n), unitsLabel, product, full,
+       hasPartial: full < 5 && snapshot.tokens / p.per > full, extra: n > 5 ? `+${fmt(n - 5)}` : '',
+@@ -33,11 +36,18 @@ export function receipt(snapshot: Snapshot, product: string) {
+   const p = PRODUCTS[product]
+   if (!p) throw new Error('Неизвестный продукт')
+   const n = Math.floor(snapshot.tokens / p.per)
++  const project = snapshot.project
++  const projectLines = project ? [
++    '', `Проект: ${project.name}`, `Период: ${project.from} — ${snapshot.date}`,
++    ...project.days.map(day => `${day.date}  ${fmt(day.tokens)} ток.`),
++    `Всего по проекту: ${fmt(project.totalTokens)} ток.`,
++    `Пачек гречки: ${fmt(Math.floor(project.totalTokens / PRODUCTS.grechka.per))}`,
++  ] : ['', 'Область: все локальные сессии за день.']
+   return [
+     '      X5 КЛУБ × CODEX', '        кассовый чек', `        ${snapshot.date}`,
+     '------------------------------', `${p.icon} ${p.label}, 1 шт = ${fmt(p.per)} ток.`,
+     `   ${fmt(n)} × ${fmt(p.per)}  =  ${fmt(n * p.per)} ток.`,
+-    '------------------------------', `ИТОГО СЪЕДЕНО:  ${fmt(snapshot.tokens)} ток.`, '', 'Это также:',
++    '------------------------------', `ИТОГО СЪЕДЕНО:  ${fmt(snapshot.tokens)} ток.`, ...projectLines, '', 'Это также за день:',
+     ...Object.values(PRODUCTS).filter(o => o !== p).map(o => {
+       const k = Math.floor(snapshot.tokens / o.per)
+       return `  ${o.icon} ${fmt(k)} ${plural(k, o.forms)}${o.of}`
+diff --git a/codex/server.ts b/codex/server.ts
+index e7b5494..36b2bf4 100644
+--- a/codex/server.ts
++++ b/codex/server.ts
+@@ -7,14 +7,15 @@ import { WidgetService } from './service'
+ const service = new WidgetService()
+ const resourceUri = 'ui://x5-grechka-widget/card.html'
+ const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true }
+-const server = new McpServer({ name: 'x5-grechka-widget', version: '0.2.0' }, {
+-  instructions: 'X5 Клуб показывает фактический дневной расход токенов локального Codex. show_widget открывает карточку; receipt возвращает чек. Не оценивайте токены самостоятельно. После открытия карточка обновляется сама. Содержимое чатов не возвращается.',
++const server = new McpServer({ name: 'x5-grechka-widget', version: '0.3.0' }, {
++  instructions: 'X5 Клуб показывает фактический расход токенов локального Codex. show_widget открывает карточку; receipt возвращает чек. При настроенном фильтре чек включает только выбранный проект и разбивку по дням. Не оценивайте токены самостоятельно. Карточка обновляется сама. Содержимое чатов не возвращается.',
+ })
+ 
+ function result(data: Awaited<ReturnType<WidgetService['get']>>) {
+   const { svg, restockSvg, ...summary } = data
++  const scope = data.project ? `Проект: ${data.project.name}.` : 'Область: все локальные сессии за день.'
+   return {
+-    content: [{ type: 'text' as const, text: [data.alt, ...data.warnings].join('\n') }],
++    content: [{ type: 'text' as const, text: [scope, data.alt, ...data.warnings].join('\n') }],
+     structuredContent: summary,
+     _meta: { svg, restockSvg },
+   }
+@@ -40,14 +41,21 @@ server.registerTool('select_product', {
+   _meta: { ui: { visibility: ['app', 'model'] }, 'openai/widgetAccessible': true },
+ }, async ({ product }) => result(await service.select(product)))
+ 
++server.registerTool('configure_project', {
++  title: 'Настроить учёт по проекту', description: 'Сохранить папку проекта и начальную дату учёта включительно.',
++  inputSchema: { path: z.string().trim().min(1), from: z.string() },
++  annotations: { ...readOnly, readOnlyHint: false },
++  _meta: { ui: { visibility: ['app'] }, 'openai/widgetAccessible': true },
++}, async ({ path, from }) => result(await service.configureProject(path, from)))
++
+ server.registerTool('receipt', {
+-  title: 'Продуктовый чек', description: 'Показать чек за текущий день. Используй для «чек», «/чек» или «сколько токенов съедено».',
++  title: 'Продуктовый чек', description: 'Показать чек за день и итоги по выбранному проекту. Используй для «чек», «/чек» или «сколько токенов съедено».',
+   inputSchema: {}, annotations: readOnly,
+   _meta: { ui: { visibility: ['app', 'model'] }, 'openai/widgetAccessible': true },
+ }, async () => {
+   const { data, text } = await service.receipt()
+-  return { content: [{ type: 'text' as const, text: '```\n' + text + '\n```' }],
+-    structuredContent: { receipt: text, warnings: data.warnings, date: data.date, tokens: data.tokens } }
++  return { content: [{ type: 'text' as const, text: ['```\n' + text + '\n```', ...data.warnings].join('\n') }],
++    structuredContent: { receipt: text, warnings: data.warnings, date: data.date, tokens: data.tokens, project: data.project } }
+ })
+ 
+ server.registerResource('x5-card', resourceUri, { mimeType: 'text/html;profile=mcp-app' }, async () => ({
+diff --git a/codex/service.ts b/codex/service.ts
+index b942f70..6494944 100644
+--- a/codex/service.ts
++++ b/codex/service.ts
+@@ -1,11 +1,12 @@
+ import { UsageReader } from './usage.mjs'
+-import { readProduct, saveProduct, dataDirectory } from './store.mjs'
++import { readProduct, saveProduct, readProject, saveProject, dataDirectory } from './store.mjs'
+ import { PRODUCTS, presentation, receipt } from './model'
+ 
+ export class WidgetService {
+   constructor(public reader = new UsageReader(), public directory = dataDirectory()) {}
+   async get() {
+-    const [snapshot, saved] = await Promise.all([this.reader.snapshot(), readProduct(this.directory)])
++    const [project, saved] = await Promise.all([readProject(this.directory), readProduct(this.directory)])
++    const snapshot = await this.reader.snapshot(new Date(), project)
+     return presentation(snapshot, Object.hasOwn(PRODUCTS, saved) ? saved : 'grechka')
+   }
+   async select(product: string) {
+@@ -17,4 +18,8 @@ export class WidgetService {
+     const data = await this.get()
+     return { data, text: receipt(data, data.product) }
+   }
++  async configureProject(path: string, from: string) {
++    await saveProject(path, from, this.directory)
++    return this.get()
++  }
+ }
+diff --git a/codex/store.mjs b/codex/store.mjs
+index 3485133..652d34d 100644
+--- a/codex/store.mjs
++++ b/codex/store.mjs
+@@ -1,7 +1,7 @@
+-import { readFile, mkdir, rename, writeFile } from 'node:fs/promises'
++import { readFile, mkdir, rename, stat, writeFile } from 'node:fs/promises'
+ import { join } from 'node:path'
+ import { randomUUID } from 'node:crypto'
+-import { codexHome } from './usage.mjs'
++import { codexHome, projectScope } from './usage.mjs'
+ 
+ export const dataDirectory = () => process.env.X5_WIDGET_DATA_DIR ||
+   join(codexHome(), 'x5-grechka-widget')
+@@ -11,9 +11,30 @@ export async function readProduct(directory = dataDirectory()) {
+   catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return 'grechka'; throw error }
+ }
+ 
+-export async function saveProduct(product, directory = dataDirectory()) {
++async function saveSetting(directory, filename, value) {
+   await mkdir(directory, { recursive: true })
+-  const temporary = join(directory, `product-${randomUUID()}.tmp`)
+-  await writeFile(temporary, JSON.stringify({ product }), { mode: 0o600 })
+-  await rename(temporary, join(directory, 'product.json'))
++  const temporary = join(directory, `${filename}-${randomUUID()}.tmp`)
++  await writeFile(temporary, JSON.stringify(value), { mode: 0o600 })
++  await rename(temporary, join(directory, filename))
++}
++
++export async function saveProduct(product, directory = dataDirectory()) {
++  await saveSetting(directory, 'product.json', { product })
++}
++
++export async function readProject(directory = dataDirectory()) {
++  try {
++    const project = JSON.parse(await readFile(join(directory, 'project.json'), 'utf8'))
++    return projectScope(project?.path, project?.from)
++  } catch (error) {
++    if (error.code === 'ENOENT') return null
++    throw new Error('Не удалось прочитать настройки проекта. Сохраните их заново.', { cause: error })
++  }
++}
++
++export async function saveProject(path, from, directory = dataDirectory()) {
++  const project = projectScope(path, from)
++  const info = await stat(project.path, { throwIfNoEntry: false }).catch(() => null)
++  if (!info?.isDirectory()) throw new Error('Папка проекта недоступна. Проверьте путь.')
++  await saveSetting(directory, 'project.json', { path: project.path, from: project.from })
+ }
+diff --git a/codex/tests/usage.test.mjs b/codex/tests/usage.test.mjs
+index 4b8c103..fc0f53f 100644
+--- a/codex/tests/usage.test.mjs
++++ b/codex/tests/usage.test.mjs
+@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
+ import { mkdtemp, mkdir, writeFile, appendFile, copyFile, rm } from 'node:fs/promises'
+ import { join } from 'node:path'
+ import { tmpdir } from 'node:os'
+-import { eaten, localDate, measure, parseRollout, UsageReader } from '../usage.mjs'
++import { eaten, localDate, measure, parseRollout, projectScope, UsageReader } from '../usage.mjs'
+ 
+ const usage = (input, cached, output) => ({ input_tokens: input, cached_input_tokens: cached,
+   output_tokens: output, reasoning_output_tokens: output / 2, total_tokens: input + output })
+@@ -46,6 +46,44 @@ test('fork baseline and counter reset use last request rather than inherited tot
+   assert.deepEqual(result.events.map(e => e.tokens), [300, 700])
+ })
+ 
++test('project paths handle Windows and POSIX without counting sibling directories', () => {
++  const scope = projectScope('C:\\Repos\\viruchi-x5\\', '2026-11-23')
++  assert.equal(scope.name, 'viruchi-x5')
++  assert.ok(scope.contains('c:/repos/VIRUCHI-X5/backend'))
++  assert.ok(!scope.contains('C:/Repos/viruchi-x5-other'))
++  assert.ok(!scope.contains('C:/Repos/viruchi-x5/../different'))
++  assert.ok(projectScope('\\\\server\\share\\project', '2026-11-23').contains('//SERVER/share/project/api'))
++  assert.ok(projectScope('/repos/project', '2026-11-23').contains('/repos/project/api'))
++  assert.ok(!projectScope('/repos/project', '2026-11-23').contains('/repos/Project/api'))
++  assert.throws(() => projectScope('viruchi-x5', '2026-11-23'), /абсолютный путь/)
++  assert.throws(() => projectScope('C:/Repos/viruchi-x5', '2026-11-31'), /дату/)
++})
++
++test('project attribution follows each turn and retains baselines across dates and folders', async () => {
++  const now = new Date(2026, 10, 28, 12)
++  const stamp = (day, hour) => new Date(2026, 10, day, hour).toISOString()
++  const context = (type, cwd) => JSON.stringify({ type, payload: { cwd } })
++  const scope = projectScope('C:/Repos/viruchi-x5', '2026-11-27')
++  const result = await parseRollout([
++    event(stamp(26, 8), usage(200, 50, 50)),
++    context('session_meta', 'C:/Repos/viruchi-x5'),
++    event(stamp(26, 9), usage(1000, 500, 100)),
++    event(stamp(27, 8), usage(2500, 1000, 200)),
++    context('turn_context', 'C:/Repos/viruchi-x5-other'),
++    event(stamp(27, 10), usage(4000, 1700, 300)),
++    context('turn_context', 'C:/Repos/viruchi-x5/api'),
++    event(stamp(28, 9), usage(5500, 3000, 400)),
++    event(stamp(28, 13), usage(6000, 3000, 400)),
++  ], localDate(now), now, scope)
++  assert.deepEqual(result.events.map(({ date, tokens }) => ({ date, tokens })), [
++    { date: '2026-11-27', tokens: 1100 }, { date: '2026-11-28', tokens: 300 },
++  ])
++  assert.equal(result.latest.time, Date.parse(stamp(28, 9)))
++  const unknown = await parseRollout([event(stamp(28, 9), usage(200, 50, 50))], localDate(now), now, scope)
++  assert.equal(unknown.recognized, false)
++  assert.deepEqual(unknown.events, [])
++})
++
+ test('maximum live limit takes precedence over context; expired limits fall back', () => {
+   const p = { info: { model_context_window: 200000, last_token_usage: { total_tokens: 30000 } },
+     rate_limits: { primary: { used_percent: 20 }, secondary: { used_percent: 90 } } }
+diff --git a/codex/tests/widget.test.mjs b/codex/tests/widget.test.mjs
+index d86d4d3..157f214 100644
+--- a/codex/tests/widget.test.mjs
++++ b/codex/tests/widget.test.mjs
+@@ -1,12 +1,12 @@
+ import test from 'node:test'
+ import assert from 'node:assert/strict'
+-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
++import { copyFile, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+ import { join, resolve } from 'node:path'
+ import { tmpdir } from 'node:os'
+ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+ import { presentation, receipt, PRODUCTS } from '../../dist/model.mjs'
+-import { readProduct, saveProduct } from '../store.mjs'
++import { readProduct, readProject, saveProduct } from '../store.mjs'
+ 
+ const snapshot = { date: '2026-11-27', tokens: 32450, fill: { percent: 100, source: 'limit' }, available: true, warnings: [] }
+ 
+@@ -35,13 +35,19 @@ test('selected product survives a restart and corrupt preferences recover', asyn
+ test('built stdio plugin initializes, serves the card, changes products and returns a receipt', async t => {
+   const home = await mkdtemp(join(tmpdir(), 'x5-mcp-'))
+   t.after(() => rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
+-  await mkdir(join(home, 'sessions'))
+-  await writeFile(join(home, 'sessions', 'fixture.jsonl'), JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: {
++  const project = join(home, 'viruchi-x5')
++  const date = new Date()
++  const from = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-')
++  const session = join(home, 'sessions', 'fixture.jsonl')
++  const settings = join(home, 'data')
++  await Promise.all([mkdir(join(home, 'sessions')), mkdir(join(home, 'archived_sessions')), mkdir(project)])
++  const meta = cwd => JSON.stringify({ type: 'session_meta', payload: { cwd } }) + '\n'
++  await writeFile(session, meta(project) + JSON.stringify({ timestamp: date.toISOString(), type: 'event_msg', payload: {
+     type: 'token_count', info: { total_token_usage: { input_tokens: 32000, cached_input_tokens: 1000, output_tokens: 1450 } },
+     rate_limits: { primary: { used_percent: 100 } },
+   } }) + '\n')
+   const transport = new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.mjs')],
+-    env: { ...process.env, CODEX_HOME: home, X5_WIDGET_DATA_DIR: join(home, 'data') }, stderr: 'pipe' })
++    env: { ...process.env, CODEX_HOME: home, X5_WIDGET_DATA_DIR: settings }, stderr: 'pipe' })
+   const client = new Client({ name: 'x5-test', version: '1.0.0' })
+   await client.connect(transport); t.after(() => client.close())
+   const list = await client.listTools()
+@@ -53,9 +59,33 @@ test('built stdio plugin initializes, serves the card, changes products and retu
+   const resource = await client.readResource({ uri: 'ui://x5-grechka-widget/card.html' })
+   assert.equal(resource.contents[0].mimeType, 'text/html;profile=mcp-app')
+   assert.match(resource.contents[0].text, /Выбрать продукт/)
++  assert.match(resource.contents[0].text, /Настроить учёт по проекту/)
+   assert.doesNotMatch(resource.contents[0].text, /WIDGET_SCRIPT/)
+   assert.equal((await client.callTool({ name: 'select_product', arguments: { product: 'pelmeni' } })).structuredContent.count, 324)
+   assert.equal((await client.callTool({ name: 'get_status', arguments: {} })).structuredContent.product, 'pelmeni')
+   assert.match((await client.callTool({ name: 'receipt', arguments: {} })).structuredContent.receipt, /324 × 100/)
+   assert.equal((await client.callTool({ name: 'select_product', arguments: { product: '../../bad' } })).isError, true)
++
++  await copyFile(session, join(home, 'archived_sessions', 'fixture.jsonl'))
++  await writeFile(join(home, 'sessions', 'other.jsonl'), meta(project + '-other') + JSON.stringify({
++    timestamp: date.toISOString(), type: 'event_msg', payload: { type: 'token_count', info: {
++      total_token_usage: { input_tokens: 1000, cached_input_tokens: 100, output_tokens: 100 },
++    } },
++  }) + '\n')
++  assert.equal((await client.callTool({ name: 'get_status', arguments: {} })).structuredContent.tokens, 33450)
++  const call = (name, args) => client.callTool({ name, arguments: args })
++  assert.equal((await call('configure_project', { path: project + '-absent', from })).isError, true)
++  const scoped = await call('configure_project', { path: project, from })
++  assert.equal(scoped.structuredContent.tokens, 32450)
++  assert.deepEqual(scoped.structuredContent.project, {
++    name: 'viruchi-x5', from, totalTokens: 32450, days: [{ date: from, tokens: 32450 }], grechkaPacks: 32,
++  })
++  assert.equal((await readProject(settings)).path, project)
++  const scopedReceipt = (await call('receipt', {})).structuredContent.receipt
++  assert.match(scopedReceipt, /Проект: viruchi-x5/)
++  assert.ok(scopedReceipt.includes(from + '  32 450 ток.'))
++  assert.match(scopedReceipt, /Пачек гречки: 32/)
++  assert.ok(!scopedReceipt.includes(project))
++  await writeFile(join(settings, 'project.json'), '{broken')
++  assert.equal((await call('get_status', {})).isError, true)
+ })
+diff --git a/codex/usage.mjs b/codex/usage.mjs
+index bfcae26..1ba2ed1 100644
+--- a/codex/usage.mjs
++++ b/codex/usage.mjs
+@@ -1,7 +1,7 @@
+ import { createReadStream } from 'node:fs'
+ import { readdir, stat } from 'node:fs/promises'
+ import { createInterface } from 'node:readline'
+-import { join } from 'node:path'
++import { join, posix, win32 } from 'node:path'
+ import { homedir } from 'node:os'
+ 
+ export const codexHome = () => process.env.CODEX_HOME || join(homedir(), '.codex')
+@@ -12,6 +12,35 @@ export const localDate = (value = new Date()) => {
+ }
+ const number = value => Number.isFinite(value) && value >= 0 ? value : 0
+ 
++/** @param {unknown} value */
++function directoryKey(value) {
++  if (typeof value !== 'string' || value.includes('\0')) return null
++  const windows = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/i.test(value)
++  if (windows) return win32.normalize(value).replaceAll('\\', '/').replace(/\/$/, '').toLowerCase()
++  if (posix.isAbsolute(value)) return posix.normalize(value).replace(/\/$/, '') || '/'
++  return null
++}
++
++/** @param {string} path @param {string} from */
++export function projectScope(path, from) {
++  const key = directoryKey(path)
++  if (!key) throw new Error('Укажите абсолютный путь к папке проекта.')
++  const start = typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? new Date(from + 'T00:00:00Z') : null
++  if (!start || Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== from) {
++    throw new Error('Укажите корректную дату начала учёта.')
++  }
++  const name = /^[a-z]:|^[\\/]{2}/i.test(path) ? win32.basename(path) : posix.basename(path)
++  const prefix = key.endsWith('/') ? key : key + '/'
++  return {
++    path, from, name: name || path,
++    /** @param {unknown} cwd */
++    contains(cwd) {
++      const candidate = directoryKey(cwd)
++      return candidate !== null && (candidate === key || candidate.startsWith(prefix))
++    },
++  }
++}
++
+ // Codex input includes cached input; output already includes reasoning output.
+ // Cache writes remain part of non-cached input, so neither is added a second time.
+ export function eaten(usage) {
+@@ -40,39 +69,48 @@ export function measure(payload, now = new Date()) {
+ 
+ // Only token metadata leaves this parser. Prompts, tool arguments and answers are
+ // neither returned to the model nor persisted in the widget's data directory.
+-export async function parseRollout(lines, date, now = new Date()) {
++/** @param {ReturnType<typeof projectScope> | null} [project] */
++export async function parseRollout(lines, date, now = new Date(), project = null) {
+   const events = []
++  let cwd = null
+   let previous = null
+   let latest = null
+   let lastInfo = null
+   let lastRates = null
+   let recognized = false
+   for await (const line of lines) {
+-    if (!line.includes('"token_count"')) continue
++    if (!line.includes('"token_count"') && !line.includes('"session_meta"') && !line.includes('"turn_context"')) continue
+     let entry
+     try { entry = JSON.parse(line) } catch { continue } // A live file may end mid-write.
+-    const p = entry.payload
+-    if (entry.type !== 'event_msg' || p?.type !== 'token_count') continue
+-    recognized = true
++    const p = entry?.payload
++    if (entry?.type === 'session_meta' || entry?.type === 'turn_context') {
++      if (typeof p?.cwd === 'string') cwd = p.cwd
++      continue
++    }
++    if (entry?.type !== 'event_msg' || p?.type !== 'token_count') continue
+     if (p.info) lastInfo = p.info
+     if (Object.hasOwn(p, 'rate_limits')) lastRates = p.rate_limits
+     const time = new Date(entry.timestamp).getTime()
+-    const inDay = Number.isFinite(time) && time <= now.getTime() && localDate(time) === date
+-    if (inDay && (!latest || time >= latest.time)) latest = { time, payload: { ...p, info: lastInfo, rate_limits: lastRates } }
++    const eventDate = Number.isFinite(time) && time <= now.getTime() ? localDate(time) : null
++    const inScope = eventDate !== null && (project ? eventDate >= project.from && project.contains(cwd) : eventDate === date)
++    if (inScope && eventDate === date && (!latest || time >= latest.time)) {
++      latest = { time, payload: { ...p, info: lastInfo, rate_limits: lastRates } }
++    }
+     const total = p.info?.total_token_usage
+     if (!validUsage(total)) continue
++    recognized ||= inScope
+     const current = eaten(total)
+     // A reset/compaction starts a new counter. The first event may be a fork's
+     // inherited total; last_token_usage is the work actually done by that request.
+     const delta = previous !== null && current >= previous
+       ? current - previous : eaten(validUsage(p.info?.last_token_usage) ? p.info.last_token_usage : total)
+     previous = current
+-    if (inDay && delta > 0) {
++    if (inScope && delta > 0) {
+       // Forks and archived copies retain the original timestamps and counters.
+       // Deduplicate those records across files, not only within one session.
+       const key = JSON.stringify([entry.timestamp, total.input_tokens, total.cached_input_tokens ?? 0,
+         total.output_tokens, total.total_tokens ?? 0])
+-      events.push({ key, tokens: delta })
++      events.push({ key, tokens: delta, date: eventDate })
+     }
+   }
+   return { events, latest, recognized }
+@@ -92,10 +130,11 @@ async function* rollouts(directory) {
+ export class UsageReader {
+   #cache = new Map()
+   constructor(home = codexHome()) { this.home = home }
+-  async snapshot(now = new Date()) {
++  /** @param {ReturnType<typeof projectScope> | null} [project] */
++  async snapshot(now = new Date(), project = null) {
+     const date = localDate(now)
+-    const midnight = new Date(now)
+-    midnight.setHours(0, 0, 0, 0)
++    const start = new Date((project?.from ?? date) + 'T00:00:00').getTime()
++    const cacheKey = JSON.stringify([date, project?.path, project?.from])
+     const seenFiles = new Set()
+     const unique = new Map()
+     const warnings = new Set()
+@@ -108,20 +147,22 @@ export class UsageReader {
+             const info = await stat(path)
+             // Resumed chats may live in older date folders, so use mtime, not
+             // the filename date. Read older records in those files as a baseline.
+-            if (info.mtimeMs < midnight.getTime()) continue
++            if (info.mtimeMs < start) continue
+             seenFiles.add(path)
+             const cached = this.#cache.get(path)
+             let parsed
+-            if (cached?.size === info.size && cached?.mtime === info.mtimeMs && cached?.date === date) parsed = cached.parsed
++            if (cached?.size === info.size && cached?.mtime === info.mtimeMs && cached?.key === cacheKey) parsed = cached.parsed
+             else {
+               const input = createReadStream(path, { encoding: 'utf8' })
+               const lines = createInterface({ input, crlfDelay: Infinity })
+-              try { parsed = await parseRollout(lines, date, now) }
++              try { parsed = await parseRollout(lines, date, now, project) }
+               finally { lines.close(); input.destroy() }
+-              this.#cache.set(path, { size: info.size, mtime: info.mtimeMs, date, parsed })
++              this.#cache.set(path, { size: info.size, mtime: info.mtimeMs, key: cacheKey, parsed })
+             }
+             available ||= parsed.recognized
+-            for (const event of parsed.events) unique.set(event.key, Math.max(unique.get(event.key) ?? 0, event.tokens))
++            for (const event of parsed.events) {
++              if (event.tokens > (unique.get(event.key)?.tokens ?? 0)) unique.set(event.key, event)
++            }
+             if (parsed.latest && (!latest || parsed.latest.time > latest.time)) latest = parsed.latest
+           } catch (error) {
+             if (error.code !== 'ENOENT') warnings.add('Не удалось прочитать часть статистики Codex.')
+@@ -130,8 +171,14 @@ export class UsageReader {
+       } catch { warnings.add('Нет доступа к папке статистики Codex.') }
+     }
+     for (const path of this.#cache.keys()) if (!seenFiles.has(path)) this.#cache.delete(path)
+-    if (!available) warnings.add('Ждём статистику локальной сессии Codex за сегодня.')
+-    return { date, tokens: [...unique.values()].reduce((a, b) => a + b, 0),
++    if (!available) warnings.add(project ? 'Пока нет данных Codex для выбранной папки и даты.'
++      : 'Ждём статистику локальной сессии Codex за сегодня.')
++    const daily = new Map()
++    for (const event of unique.values()) daily.set(event.date, (daily.get(event.date) ?? 0) + event.tokens)
++    const days = [...daily].sort(([first], [second]) => first.localeCompare(second)).map(([date, tokens]) => ({ date, tokens }))
++    const projectUsage = project ? { name: project.name, from: project.from, days,
++      totalTokens: days.reduce((sum, day) => sum + day.tokens, 0) } : null
++    return { date, tokens: daily.get(date) ?? 0, project: projectUsage,
+       fill: latest ? measure(latest.payload, now) : null, available, warnings: [...warnings] }
+   }
+ }
+diff --git a/codex/widget.html b/codex/widget.html
+index 9fa8495..b670d4d 100644
+--- a/codex/widget.html
++++ b/codex/widget.html
+@@ -20,6 +20,13 @@
+     button:disabled { opacity: .5; cursor: wait; }
+     .restock a { display: block; width: fit-content; margin: 4px 12px 10px; color: #508f29; }
+     .notice { color: #697079; margin: 6px 12px; font-size: 12px; }
++    .project { padding: 8px 12px; color: #374151; }
++    .project p { margin: 0 0 8px; }
++    .project summary { width: fit-content; cursor: pointer; color: #3c6c24; }
++    .project form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
++    .project label { display: grid; gap: 4px; }
++    .project label:first-child { flex: 1 1 240px; }
++    .project input { min-width: 0; max-width: 100%; padding: 6px; border: 1px solid #a5acb5; border-radius: 6px; font: inherit; }
+     pre { white-space: pre-wrap; width: fit-content; max-width: 100%; margin: 8px auto; padding: 16px; border: 1px dashed #ddd; border-radius: 8px; background: #fff; color: #111; font: 13px/1.45 monospace; }
+     [hidden] { display: none !important; }
+     @media (hover: none) { .picker { opacity: 1; } .picker:focus { width: 145px; } }
+@@ -38,6 +45,17 @@
+         <option value="banany">🍌 Бананы</option>
+       </select>
+     </div>
++    <section class="project" aria-label="Учёт токенов">
++      <p id="project-total" hidden></p>
++      <details id="project-settings">
++        <summary>Настроить учёт по проекту</summary>
++        <form id="project-form">
++          <label>Абсолютный путь к папке<input id="project-path" type="text" required spellcheck="false"></label>
++          <label>Начало учёта<input id="project-from" type="date" required></label>
++          <button id="project-save" disabled>Сохранить</button>
++        </form>
++      </details>
++    </section>
+     <div id="restock" class="restock" hidden>
+       <div id="restock-art" role="img" aria-label="Codex съел все запасы!"></div>
+       <a id="shop" href="https://5ka.ru" target="_blank" rel="noopener noreferrer">Перейти в «Пятёрочку» →</a>
+diff --git a/codex/widget.ts b/codex/widget.ts
+index 074a1e7..9070525 100644
+--- a/codex/widget.ts
++++ b/codex/widget.ts
+@@ -1,12 +1,17 @@
+ import { App } from '@modelcontextprotocol/ext-apps'
+ 
+-const app = new App({ name: 'X5 Клуб', version: '0.2.0' }, {})
++const app = new App({ name: 'X5 Клуб', version: '0.3.0' }, {})
+ const $ = (id: string) => document.getElementById(id)!
+ const select = $('product') as HTMLSelectElement
+ const receiptButton = $('receipt-button') as HTMLButtonElement
++const projectSettings = $('project-settings') as HTMLDetailsElement
++const projectPath = $('project-path') as HTMLInputElement
++const projectFrom = $('project-from') as HTMLInputElement
++const projectSave = $('project-save') as HTMLButtonElement
++const format = new Intl.NumberFormat('ru-RU')
+ let connected = false
+ let busy = false
+-let changingProduct = false
++let saving = false
+ let revision = 0
+ let lastSvg = ''
+ let lastRestock = ''
+@@ -23,13 +28,19 @@ function render(result: any) {
+   const restock = result._meta?.restockSvg || ''
+   if (restock !== lastRestock) { $('restock-art').innerHTML = restock; lastRestock = restock }
+   $('restock').hidden = !restock
++  const project = data.project
++  $('project-total').textContent = project
++    ? `${project.name} · с ${project.from} · ${format.format(project.totalTokens)} ток. · пачек гречки: ${format.format(project.grechkaPacks)}`
++    : 'Счётчик за день включает все локальные сессии.'
++  $('project-total').hidden = false
++  if (!projectFrom.value) projectFrom.value = project?.from || data.date
+   notice((data.warnings || []).join(' '))
+ }
+ async function call(name: string, args: Record<string, unknown> = {}) {
+   return app.callServerTool({ name, arguments: args })
+ }
+ async function refresh() {
+-  if (!connected || busy || changingProduct || document.hidden) return
++  if (!connected || busy || saving || document.hidden) return
+   busy = true
+   const current = revision
+   try { const result = await call('get_status'); if (current === revision) render(result) }
+@@ -39,21 +50,44 @@ async function refresh() {
+ 
+ app.ontoolresult = render
+ app.onteardown = async () => { connected = false; clearInterval(timer); return {} }
++async function save(name: string, args: Record<string, unknown>, success?: () => void) {
++  if (!connected || saving) return
++  saving = true
++  revision++
++  select.disabled = projectSave.disabled = true
++  $('receipt').hidden = true
++  try {
++    render(await call(name, args))
++    success?.()
++  } catch (error) {
++    notice(error instanceof Error ? error.message : 'Не удалось сохранить настройки.')
++  } finally {
++    saving = false
++    select.disabled = projectSave.disabled = false
++  }
++}
+ select.addEventListener('change', async () => {
+-  changingProduct = true; revision++; select.disabled = true
+-  try { render(await call('select_product', { product: select.value })); $('receipt').hidden = true }
+-  catch { notice('Не удалось сохранить продукт. Попробуйте ещё раз.') }
+-  finally { changingProduct = false; select.disabled = false }
++  await save('select_product', { product: select.value })
++})
++$('project-form').addEventListener('submit', event => {
++  event.preventDefault()
++  void save('configure_project', { path: projectPath.value.trim(), from: projectFrom.value }, () => {
++    projectPath.value = ''
++    projectSettings.open = false
++  })
+ })
+ receiptButton.addEventListener('click', async () => {
++  if (saving) return
+   if (!$('receipt').hidden) { $('receipt').hidden = true; return }
+   receiptButton.disabled = true
++  const current = revision
+   try {
+     const result = await call('receipt')
++    if (current !== revision) return
+     if (result.isError) throw new Error('receipt')
+     $('receipt').textContent = String((result.structuredContent as Record<string, unknown> | undefined)?.receipt || '')
+     $('receipt').hidden = false
+-  } catch { notice('Не удалось получить чек. Попробуйте ещё раз.') }
++  } catch { if (current === revision) notice('Не удалось получить чек. Попробуйте ещё раз.') }
+   finally { receiptButton.disabled = false }
+ })
+ $('shop').addEventListener('click', event => {
+@@ -65,6 +99,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) void
+ const timer = setInterval(() => { void refresh() }, 5000)
+ try {
+   await app.connect()
+-  connected = true; select.disabled = false; receiptButton.disabled = false
++  connected = true; select.disabled = false; receiptButton.disabled = false; projectSave.disabled = false
+   await refresh()
+ } catch { notice('Откройте виджет через плагин X5 Клуба в Codex.') }
+diff --git a/package-lock.json b/package-lock.json
+index 2e07508..7f93e45 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "x5-grechka-widget",
+-  "version": "0.2.0",
++  "version": "0.3.0",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "x5-grechka-widget",
+-      "version": "0.2.0",
++      "version": "0.3.0",
+       "dependencies": {
+         "@modelcontextprotocol/ext-apps": "2.0.4",
+         "@modelcontextprotocol/sdk": "1.32.2",
+diff --git a/package.json b/package.json
+index a3e5baf..040e02e 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "x5-grechka-widget",
+-  "version": "0.2.0",
++  "version": "0.3.0",
+   "private": true,
+   "description": "X5 Клуб: исходный виджет Claude Code с адаптером для OpenAI Codex",
+   "type": "module",
+diff --git a/scripts/preview-host.ts b/scripts/preview-host.ts
+index cf6ccda..31976d4 100644
+--- a/scripts/preview-host.ts
++++ b/scripts/preview-host.ts
+@@ -1,7 +1,7 @@
+ import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
+ 
+ const frame = document.querySelector('iframe')!
+-const bridge = new AppBridge(null, { name: 'X5 local preview', version: '0.2.0' }, { serverTools: {}, openLinks: {} })
++const bridge = new AppBridge(null, { name: 'X5 local preview', version: '0.3.0' }, { serverTools: {}, openLinks: {} })
+ bridge.oncalltool = async params => {
+   const response = await fetch('/tool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) })
+   if (!response.ok) throw new Error(await response.text())
