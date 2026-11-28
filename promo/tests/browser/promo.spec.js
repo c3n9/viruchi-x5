@@ -127,7 +127,7 @@ test('lists product screenshots and opens the gallery with keyboard navigation',
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(photo).toBeFocused()
-  for (const [group, count] of [['Счётчик X5', 2], ['Архив', 4]]) {
+  for (const [group, count] of [['Счётчик X5', 3], ['Архив', 4]]) {
     await page.getByRole('button', { name: group, exact: true }).click()
     await expect(gallery.getByRole('listitem')).toHaveCount(count)
     expect(await gallery.locator('img').evaluateAll(async images => {
