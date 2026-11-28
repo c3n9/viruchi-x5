@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Выручи — помощь с покупками там, где нет курьерской доставки. Соседские поручения для деревень, небольших населённых пунктов и коттеджных посёлков.">
+  <meta name="theme-color" content="#f6f7f1">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="Выручи — помощь с покупками там, где нет доставки">
+  <meta property="og:description" content="Если самому сходить за продуктами трудно, небольшое поручение может взять сосед, которому по пути.">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <title>Выручи — помощь с покупками там, где нет доставки</title>
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К основному содержанию</a>
+  <header class="site-header shell" id="home">
+    <a class="brand" href="#home" aria-label="Выручи, на главную"><img src="./assets/horizontal.svg" alt="" width="146" height="41"></a>
+    <nav aria-label="Навигация по сайту">
+      <a href="#how-it-works">Как работает</a>
+      <a href="#route">Маршрут</a>
+      <a href="#payment">Демо-расчёт</a>
+      <a href="#inventory">Семейная полка</a>
+    </nav>
+    <a class="button button--small header-action" href="#route">Смотреть демо</a>
+  </header>
+
+  <main id="main" class="shell" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <span class="badge">Соседские поручения</span>
+        <h1 id="hero-title">Доставки нет?<br>Выручит сосед.</h1>
+        <p>Если вам трудно добраться до магазина, близкий может попросить соседа захватить продукты по пути.</p>
+        <p class="hero-places">Для деревень, малых населённых пунктов и коттеджных посёлков.</p>
+        <div class="actions">
+          <a class="button" href="#how-it-works">Как это работает</a>
+          <a class="button button--light" href="#payment">Разобрать оплату</a>
+        </div>
+        <p class="caption">Конкурсный прототип · демонстрационные сценарии</p>
+      </div>
+      <div class="hero-art">
+        <img src="./assets/neighbors.webp" alt="Молодой человек передаёт пожилой соседке сумку с продуктами" width="760" height="941" fetchpriority="high">
+      </div>
+    </section>
+
+    <section id="problem" class="section" aria-labelledby="problem-title">
+      <div class="section-intro section-intro--split">
+        <h2 id="problem-title">То, что вам по пути,<br>кому-то очень нужно.</h2>
+        <p>Мама живёт в посёлке, куда не ездят курьеры. Ей нужны молоко и хлеб, а самой идти за ними трудно. Вы собираете список, и сосед, который уже едет за покупками, может завезти продукты по пути.</p>
+      </div>
+      <div id="audience" class="roles">
+        <article class="role-card role-card--dark">
+          <div><p class="eyebrow">Близкому</p><h3>Ваш список.<br>Соседский подход.</h3><p>Укажите, что купить, когда привезти и сколько вы готовы потратить.</p></div>
+          <img src="./assets/groceries.webp" alt="" width="460" height="441" loading="lazy">
+        </article>
+        <article class="role-card role-card--green">
+          <div><p class="eyebrow">Помощнику</p><h3>Всё равно идёте?<br>Захватите добро.</h3><p>Оцените путь, сумму покупки и свою награду до отклика.</p></div>
+          <img src="./assets/helper.webp" alt="" width="470" height="427" loading="lazy">
+        </article>
+        <article class="role-card role-card--plain">
+          <div><p class="eyebrow">Получателю</p><h3>Покупки у двери.</h3><p>Сверьте то, что привезли, и подтвердите получение, когда всё на месте.</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="how-it-works" class="section" aria-labelledby="flow-title">
+      <div class="section-intro"><h2 id="flow-title">От списка до «спасибо».</h2><p>Что происходит с покупками и деньгами на каждом шаге.</p></div>
+      <ol class="flow">
+        <li><span class="flow-icon" aria-hidden="true">1</span><h3>Соберите список</h3><p>Заказчик указывает продукты, лимит и награду. Подтверждённая предоплата открывает поручение для помощников.</p></li>
+        <li><span class="flow-icon" aria-hidden="true">2</span><h3>Встретьтесь по пути</h3><p>Помощник решает, подходит ли заказ, покупает продукты в пределах лимита и привозит их получателю.</p></li>
+        <li><span class="flow-icon" aria-hidden="true">3</span><h3>Проверьте итог</h3><p>После сверки и подтверждения передачи помощнику возмещается покупка и выплачивается награда. Остаток возвращается заказчику.</p></li>
+      </ol>
+    </section>
+
+    <section id="route" class="section" aria-labelledby="route-title">
+      <div class="section-intro section-intro--split">
+        <h2 id="route-title">Один маршрут.<br>Три адресата.</h2>
+        <p>Помощник видит свои остановки, а ожидающий — окно и статус своего заказа. Посмотрите разницу на схеме вымышленного посёлка.</p>
+      </div>
+      <fieldset class="segments" data-control="route" hidden>
+        <legend class="sr-only">Роль на карте</legend>
+        <label><input type="radio" name="route" value="helper" checked><span>Помощник</span></label>
+        <label><input type="radio" name="route" value="recipient"><span>Ожидающий</span></label>
+      </fieldset>
+      <div class="route-panel">
+        <figure class="map" aria-labelledby="map-caption">
+          <svg viewBox="0 0 720 360" role="img" aria-labelledby="map-title map-description">
+            <title id="map-title">Условная карта одного похода в магазин</title>
+            <desc id="map-description">Собственный путь до магазина и три остановки помощника. Адреса вымышленные.</desc>
+            <rect width="720" height="360" fill="#e9efe4"/>
+            <g fill="#f7f8f0" stroke="#d7e2d4" stroke-width="2">
+              <rect x="56" y="38" width="134" height="68" rx="15"/><rect x="230" y="38" width="120" height="69" rx="15"/><rect x="446" y="37" width="209" height="76" rx="16"/>
+              <rect x="55" y="155" width="132" height="62" rx="13"/><rect x="235" y="160" width="112" height="65" rx="15"/><rect x="466" y="159" width="178" height="66" rx="12"/>
+              <rect x="66" y="267" width="115" height="59" rx="16"/><rect x="228" y="271" width="140" height="53" rx="12"/><rect x="458" y="271" width="193" height="55" rx="15"/>
+            </g>
+            <path d="M0 133H720M0 246H720M207 0V360M401 0V360M671 0V360" fill="none" stroke="#fff" stroke-width="13"/>
+            <g data-map-base>
+              <path d="M91 284H208V132H400" fill="none" stroke="#77917c" stroke-width="7" stroke-dasharray="12 10" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M400 132H571V228H652V275" fill="none" stroke="#17633e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+              <g fill="#17633e" stroke="#fff" stroke-width="4"><circle cx="571" cy="132" r="13"/><circle cx="571" cy="228" r="13"/><circle cx="652" cy="275" r="13"/></g>
+              <g fill="#fff" font-family="system-ui,sans-serif" font-size="13" font-weight="800" text-anchor="middle"><text x="571" y="137">1</text><text x="571" y="233">2</text><text x="652" y="280">3</text></g>
+            </g>
+            <g data-map-recipient display="none">
+              <path d="M400 132H571" fill="none" stroke="#17633e" stroke-width="9" stroke-linecap="round"/>
+              <circle cx="571" cy="132" r="15" fill="#17633e" stroke="#fff" stroke-width="4"/>
+            </g>
+            <circle cx="400" cy="132" r="12" fill="#143a2c" stroke="#fff" stroke-width="4"/>
+            <g fill="#143a2c" font-family="system-ui,sans-serif" font-size="18" font-weight="750"><text x="360" y="104">Магазин</text></g>
+          </svg>
+          <figcaption id="map-caption">Модель маршрута · расстояния и адреса условные</figcaption>
+        </figure>
+        <div class="route-copy" aria-live="polite">
+          <p class="eyebrow">Демонстрация</p>
+          <h3 data-route-title>Три остановки после магазина</h3>
+          <p data-route-text>Пунктир — привычный путь. Зелёная линия — дополнительные остановки. Для каждого заказа действует своё окно доставки.</p>
+          <ol data-route-stops><li>Заказ А · 17:00–18:30</li><li>Заказ Б · 17:30–18:45</li><li>Заказ В · 18:00–19:00</li></ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="payment" class="section" aria-labelledby="payment-title">
+      <div class="payment-panel">
+        <div class="payment-intro">
+          <h2 id="payment-title">Помощь — тёплая.<br>Расчёт — прозрачный.</h2>
+          <p>Заказчик заранее резервирует 1 150 ₽. Помощник авансирует стоимость товаров из своих средств в пределах 1 000 ₽. Награда — 150 ₽.</p>
+          <p class="caption">Суммы вымышленные, переводы не выполняются.</p>
+        </div>
+        <div class="payment-demo">
+          <fieldset class="segments segments--payment" data-control="payment" hidden>
+            <legend class="sr-only">Итог поручения</legend>
+            <label><input type="radio" name="payment" value="received" checked><span>Всё получено</span></label>
+            <label><input type="radio" name="payment" value="dispute"><span>Есть спор</span></label>
+            <label><input type="radio" name="payment" value="noHelper"><span>Без отклика</span></label>
+          </fieldset>
+          <div class="ledger" aria-live="polite">
+            <p class="eyebrow" data-payment-label>Передача подтверждена</p>
+            <dl data-payment-rows>
+              <div><dt>Покупка по чеку</dt><dd>870 ₽</dd></div>
+              <div><dt>Награда</dt><dd>150 ₽</dd></div>
+              <div><dt>Выплата помощнику</dt><dd>1 020 ₽</dd></div>
+              <div><dt>Возврат заказчику</dt><dd>130 ₽</dd></div>
+            </dl>
+            <p data-payment-note>Выплата запускается после проверки чека и подтверждения передачи.</p>
+          </div>
+          <p class="caption demo-fallback" data-fallback="payment">При споре 1 150 ₽ остаются в резерве до решения. Если помощник не найден, после закрытия 1 150 ₽ возвращаются заказчику.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="helper" class="section section--compact" aria-labelledby="helper-title">
+      <div class="split-note">
+        <h2 id="helper-title">Выгода понятна до отклика.</h2>
+        <p>У помощника отдельно видны расходы на продукты, чистая награда и окно доставки. Прежде чем принять несколько заказов, можно оценить, сколько места займут покупки и совместимы ли сроки.</p>
+      </div>
+    </section>
+
+    <section id="inventory" class="section" aria-labelledby="inventory-title">
+      <div class="inventory">
+        <img src="./assets/shelf.webp" alt="" width="650" height="431" loading="lazy">
+        <div>
+          <p class="eyebrow">Семейная полка · в плане</p>
+          <h2 id="inventory-title">Понятно, что есть дома.</h2>
+          <p>Получатель и близкие с доступом видят, каких продуктов достаточно и что пора докупить. У каждой отметки есть автор и дата. Позиции можно добавить в список покупок по своему выбору.</p>
+          <p>Для запасов лекарств предусмотрен отдельный приватный доступ. Из этого раздела нельзя оформить доставку.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="section" aria-labelledby="compare-title">
+      <div class="section-intro section-intro--split">
+        <h2 id="compare-title">Когда подходит «Выручи»?</h2>
+        <p>Доступность доставки, размер списка и срок подскажут, какой способ покупки подходит в вашем случае.</p>
+      </div>
+      <fieldset class="segments" data-control="compare" hidden>
+        <legend class="sr-only">Какую покупку нужно сделать?</legend>
+        <label><input type="radio" name="compare" value="noDelivery" checked><span>Доставки нет</span></label>
+        <label><input type="radio" name="compare" value="flexible"><span>Небольшой список</span></label>
+        <label><input type="radio" name="compare" value="urgent"><span>Нужно срочно</span></label>
+      </fieldset>
+      <div class="compare-result" aria-live="polite">
+        <h3 data-compare-title>Попросить соседа о покупке</h3>
+        <p data-compare-text>Если курьер не приезжает и самостоятельно сходить трудно, небольшую покупку можно поручить соседу. Сценарий работает, когда находится помощник с подходящим маршрутом и временем.</p>
+      </div>
+      <p class="caption demo-fallback" data-fallback="compare">Для срочной покупки лучше проверить доступность курьера и условия магазина.</p>
+    </section>
+
+    <section id="trust" class="section" aria-labelledby="trust-title">
+      <div class="faq">
+        <div><h2 id="trust-title">Есть вопросы?<br>Это нормально.</h2></div>
+        <div>
+          <details><summary>Кто видит адрес?</summary><p>Список поручений скрывает адрес и идентификатор получателя. После назначения помощник становится участником своего заказа.</p></details>
+          <details><summary>Что, если состав покупки отличается?</summary><p>Перед подтверждением получатель сверяет продукты со списком и может сообщить о проблеме. При открытом споре выплата по сценарию ждёт решения.</p></details>
+          <details><summary>Можно ли платить на сайте?</summary><p>Здесь доступны интерактивные примеры. Модель оплаты показывает суммы в рублях и не запрашивает платёжные данные.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section id="retail" class="section section--compact" aria-labelledby="retail-title">
+      <div class="split-note split-note--warm">
+        <h2 id="retail-title">Там, куда не доезжают курьеры.</h2>
+        <p>В пилоте с местным партнёром можно проверить, сколько небольших покупок удаётся доставить в деревню или посёлок. Для оценки важны доля выполненных поручений, время ожидания и дополнительный путь помощника.</p>
+      </div>
+    </section>
+
+    <section id="app" class="section" aria-labelledby="app-title">
+      <div class="section-intro section-intro--split">
+        <h2 id="app-title">Что работает сегодня.</h2>
+        <p>На сайте доступна демонстрация маршрута, ролей и расчёта. В проекте работает локальный Go API оформления поручения, тестовой предоплаты и принятия помощником. Интерфейс Flutter и рабочие экраны доставки пока в разработке.</p>
+      </div>
+      <div id="engineering" class="engineering">
+        <div><h3>Сервер</h3><p>Go, Chi и Uber Fx. REST API описан в OpenAPI. Первый сценарий проверяется коллекцией Postman и тестами конкурентного принятия.</p></div>
+        <div><h3>Исходный код</h3><p>В репозитории есть запуск API, инструкция для промосайта и патч для счётчика расхода Codex.</p><a href="https://github.com/c3n9/viruchi-x5">Репозиторий на GitHub</a></div>
+      </div>
+    </section>
+
+    <section id="start" class="section closing" aria-labelledby="start-title">
+      <div>
+        <h2 id="start-title">Давайте начнём с одного доброго дела.</h2>
+        <p>Посмотрите, как соседское поручение помещается в привычный маршрут.</p>
+        <a class="button button--mint" href="#route">Смотреть сценарий</a>
+      </div>
+      <img src="./assets/helper.webp" alt="" width="470" height="427" loading="lazy">
+    </section>
+  </main>
+
+  <footer class="site-footer shell">
+    <a class="brand" href="#home" aria-label="Выручи, к началу страницы"><img src="./assets/horizontal.svg" alt="" width="126" height="35"></a>
+    <p>«Выручи» · самостоятельный конкурсный прототип</p>
+    <a href="https://github.com/c3n9/viruchi-x5">GitHub</a>
+  </footer>
+</body>
+</html>

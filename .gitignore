@@ -1,3 +1,26 @@
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+!.env.*.example
+/.tmp/
+
+# Codex и X5
 /.x5-usage/
+/.codex/config.local.toml
+/.codex/sessions/
+/.codex/archived_sessions/
+
+# Go
 /backend/api.exe
 /backend/api
+/backend/coverage.out
+/backend/*.test
+/backend/*.test.exe
+
+# Промосайт и браузерные тесты
+/promo/node_modules/
+/promo/dist/
+/promo/test-results/
+/promo/playwright-report/
+/promo/playwright/.cache/

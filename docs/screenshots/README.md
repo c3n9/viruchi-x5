@@ -1,0 +1,18 @@
+# Скриншоты «Выручи»
+
+Снимки промосайта от 28 ноября 2026 года сделаны в Chromium из production-сборки Vite. Суммы на промосайте вымышлены. Виджет X5 0.3.0 использует журнал проекта `viruchi-x5`. Дата актуального снимка виджета указана в [корневом README](../../README.md#расход-codex-и-счётчик-x5).
+
+| Файл | Что видно |
+| --- | --- |
+| [01-promo-desktop.png](01-promo-desktop.png) | Главный экран сайта · 1440 × 800 |
+| [02-promo-mobile.png](02-promo-mobile.png) | Главный экран сайта · 390 × 844 |
+| [03-promo-route-helper.png](03-promo-route-helper.png) | Схема маршрута с тремя остановками |
+| [04-promo-route-recipient.png](04-promo-route-recipient.png) | Схема с одной остановкой для ожидающего |
+| [05-promo-payment-dispute.png](05-promo-payment-dispute.png) | Демо-расчёт в состоянии открытого спора |
+| [06-x5-codex-widget.png](06-x5-codex-widget.png) | Карточка X5 в локальном MCP Apps preview |
+| [07-x5-codex-receipt.png](07-x5-codex-receipt.png) | Чек X5 в том же виджете |
+| [08-promo-payment-success.png](08-promo-payment-success.png) | Демо-расчёт после подтверждения передачи |
+| [09-promo-payment-no-helper.png](09-promo-payment-no-helper.png) | Демо-расчёт после закрытия поручения без отклика |
+| [10-promo-no-courier.png](10-promo-no-courier.png) | Сценарий соседского поручения там, где доставки нет |
+
+При добавлении рабочего экрана Flutter сохраняйте сюда снимок с вымышленными данными. Укажите платформу, размер, версию и сценарий, затем добавьте ссылку в README проекта.

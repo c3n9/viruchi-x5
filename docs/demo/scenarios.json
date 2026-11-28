@@ -1,0 +1,26 @@
+{
+  "currency": "RUB",
+  "order": {
+    "itemBudget": 100000,
+    "reward": 15000,
+    "fee": 0,
+    "actualPurchase": 87000
+  },
+  "outcomes": {
+    "received": {
+      "reserved": 0,
+      "payout": 102000,
+      "refund": 13000
+    },
+    "dispute": {
+      "reserved": 115000,
+      "payout": 0,
+      "refund": 0
+    },
+    "noHelper": {
+      "reserved": 0,
+      "payout": 0,
+      "refund": 115000
+    }
+  }
+}
