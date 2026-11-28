@@ -11,19 +11,24 @@ type Point struct {
 	Longitude float64
 }
 
-func DemoStorePoint() Point { return Point{Latitude: 55.417, Longitude: 37.385} }
+func DemoRoadPoints() [4]Point {
+	return [4]Point{
+		{Latitude: 55.416414, Longitude: 37.383606},
+		{Latitude: 55.415247, Longitude: 37.384843},
+		{Latitude: 55.411641, Longitude: 37.388099},
+		{Latitude: 55.409276, Longitude: 37.394168},
+	}
+}
+
+func DemoStorePoint() Point { return DemoRoadPoints()[0] }
 
 // DemoDeliveryArea keeps fictional addresses in one village without geocoding
 // or sharing full addresses with helpers before an order is claimed.
 func DemoDeliveryArea(address string) Point {
 	seed := fnv.New32a()
 	_, _ = seed.Write([]byte(strings.ToLower(strings.Join(strings.Fields(address), " "))))
-	code := seed.Sum32()
-	store := DemoStorePoint()
-	return Point{
-		Latitude:  store.Latitude + float64(int(code%13)-6)/1000,
-		Longitude: store.Longitude + float64(int((code/13)%19)-9)/1000,
-	}
+	points := DemoRoadPoints()
+	return points[1+int(seed.Sum32()%uint32(len(points)-1))]
 }
 
 func (p Point) Valid() bool {

@@ -9,6 +9,7 @@ import 'android_notices.dart';
 import 'demo_api.dart';
 import 'order_editor.dart';
 import 'order_screen.dart';
+import 'road_map.dart';
 import 'shelf_screen.dart';
 import 'tracking_panel.dart';
 
@@ -29,6 +30,7 @@ class _DemoHomeState extends State<DemoHome> {
   List<Json> _nearby = [];
   List<Json> _notices = [];
   Json _shelf = {};
+  Json _helperRoute = {};
   String _profile = 'customer';
   String? _failure;
   int _tab = 0;
@@ -70,6 +72,7 @@ class _DemoHomeState extends State<DemoHome> {
       _nearby = [];
       _notices = [];
       _shelf = {};
+      _helperRoute = {};
     });
     try {
       final result = await api.signIn(profile);
@@ -100,6 +103,10 @@ class _DemoHomeState extends State<DemoHome> {
         api.json('GET', '/shelves')
       else
         Future.value(<String, dynamic>{}),
+      if (_helper)
+        api.json('GET', '/routes/active')
+      else
+        Future.value(<String, dynamic>{}),
     ]);
     if (!mounted || profile != _profile) return;
     final notices = rows(result[1]['items']);
@@ -116,6 +123,7 @@ class _DemoHomeState extends State<DemoHome> {
       _notices = notices;
       _nearby = rows(result[2]['items']);
       _shelf = result[3];
+      _helperRoute = result[4];
       _failure = null;
     });
   }
@@ -405,6 +413,10 @@ class _DemoHomeState extends State<DemoHome> {
   }
 
   List<Widget> _route(ThemeData theme) {
+    final stops = rows(_helperRoute['stops']);
+    final stopNumbers = {
+      for (final (i, stop) in stops.indexed) stop['order_id']: i + 1,
+    };
     final active = _orders
         .where(
           (order) =>
@@ -427,19 +439,53 @@ class _DemoHomeState extends State<DemoHome> {
           child: Text('Маршрут появится, когда помощник примет поручение.'),
         ),
       if (_helper && active.isNotEmpty) ...[
-        const SectionCard(
-          color: VyruchiColors.lime,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.storefront),
-            title: Text('Пятёрочка'),
-            subtitle: Text('Начало маршрута · Зелёный посёлок'),
+        SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Пятёрочка · Зелёный посёлок',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 10),
+              if (stops.isNotEmpty)
+                RoadMap(
+                  key: ValueKey(
+                    stops.map((stop) => stop['order_id']).join(','),
+                  ),
+                  route: _helperRoute,
+                )
+              else
+                const Text(
+                  'Остановки пройдены. Завершите получение в карточке поручения.',
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 10),
       ],
-      for (final (index, order) in active.indexed) ...[
-        TrackingPanel(api: api, order: order, helper: _helper, stop: index + 1),
+      for (final order in active) ...[
+        if (_helper)
+          SectionCard(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: CircleAvatar(
+                child: switch (stopNumbers[order['id']]) {
+                  final int number => Text('$number'),
+                  null => const Icon(Icons.check),
+                },
+              ),
+              title: Text(order['address'] as String),
+              subtitle: Text(statusLabel(order['status'])),
+            ),
+          )
+        else
+          TrackingPanel(
+            key: ValueKey(order['id']),
+            api: api,
+            order: order,
+            helper: false,
+          ),
         const SizedBox(height: 8),
         OutlinedButton(
           onPressed: () => _open(order['id'] as String),

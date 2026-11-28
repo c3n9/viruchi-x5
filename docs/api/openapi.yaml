@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Выручи — локальный демо API
-  version: 0.2.0
+  version: 0.2.1
   description: Поручения, фотосверка, демо-расчёт, маршрут, уведомления и семейная полка. Суммы в копейках, валюта RUB, время в UTC.
 servers:
   - url: http://127.0.0.1:8080
@@ -126,11 +126,11 @@ paths:
         - name: latitude
           in: query
           description: Широта зоны поиска. Указывается вместе с долготой.
-          schema: { type: number, minimum: -90, maximum: 90, default: 55.417 }
+          schema: { type: number, minimum: -90, maximum: 90, default: 55.416414 }
         - name: longitude
           in: query
           description: Долгота зоны поиска. Указывается вместе с широтой.
-          schema: { type: number, minimum: -180, maximum: 180, default: 37.385 }
+          schema: { type: number, minimum: -180, maximum: 180, default: 37.383606 }
         - name: radius_m
           in: query
           schema: { type: integer, minimum: 100, maximum: 3000, default: 2500 }
@@ -288,7 +288,7 @@ paths:
       operationId: trackOrder
       responses:
         '200':
-          description: Статус доставки и приблизительная точка, если помощник поделился ей в последние две минуты.
+          description: Статус и дорожный путь только текущего поручения. Приблизительная точка помощника отображается отдельно и доступна до двух минут.
           content:
             application/json:
               schema:
@@ -297,12 +297,24 @@ paths:
                 properties:
                   status: { type: string }
                   delayed: { type: boolean }
+                  route: { $ref: '#/components/schemas/RoadRoute' }
                   position:
                     type: object
                     properties:
                       latitude: { type: number }
                       longitude: { type: number }
                       at: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/v1/routes/active:
+    get:
+      operationId: activeHelperRoute
+      description: Пронумерованные остановки назначенных поручений текущего помощника до прибытия. Порядок по концу окна доставки.
+      responses:
+        '200':
+          description: Маршрут помощника, возможно без активных остановок
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoadRoute' }
         default: { $ref: '#/components/responses/Problem' }
   /api/v1/orders/{id}/evidence/{kind}:
     parameters:
@@ -513,6 +525,39 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    RoadPoint:
+      type: array
+      description: Пара значений [широта, долгота], WGS 84, в градусах.
+      minItems: 2
+      maxItems: 2
+      prefixItems:
+        - { type: number, minimum: -90, maximum: 90 }
+        - { type: number, minimum: -180, maximum: 180 }
+    RoadRoute:
+      type: object
+      required: [store, stops, demo]
+      properties:
+        store: { $ref: '#/components/schemas/RoadPoint' }
+        demo: { const: true }
+        stops:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [order_id, point]
+            properties:
+              order_id: { $ref: '#/components/schemas/UUID' }
+              point: { $ref: '#/components/schemas/RoadPoint' }
+        path:
+          type: object
+          required: [geometry, distance_m, duration_s]
+          properties:
+            geometry:
+              type: array
+              minItems: 2
+              items: { $ref: '#/components/schemas/RoadPoint' }
+            distance_m: { type: integer, minimum: 1 }
+            duration_s: { type: integer, minimum: 1 }
     Stock:
       type: object
       required: [category, status, version]

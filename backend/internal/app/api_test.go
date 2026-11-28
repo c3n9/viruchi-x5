@@ -208,7 +208,11 @@ type paymentResult struct {
 func apiWithStore(store application.UnitOfWork, now func() time.Time) http.Handler {
 	config := demoConfig()
 	service := application.NewService(store, config.Catalog, demoBatchLimits(), now, uuid.New)
-	return orderhttp.New(service, config, now).Handler()
+	roads, err := infrastructure.NewDemoRoads()
+	if err != nil {
+		panic(err)
+	}
+	return orderhttp.New(service, config, now, roads).Handler()
 }
 
 func testAPI(t *testing.T, now func() time.Time) http.Handler {

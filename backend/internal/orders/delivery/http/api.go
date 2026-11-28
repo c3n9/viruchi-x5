@@ -31,14 +31,15 @@ type session struct {
 
 type API struct {
 	orders *application.Service
+	roads  application.RoadRouter
 	demo   DemoConfig
 	now    func() time.Time
 	mu     sync.Mutex
 	tokens map[string]session
 }
 
-func New(orders *application.Service, demo DemoConfig, now func() time.Time) *API {
-	return &API{orders: orders, demo: demo, now: now, tokens: make(map[string]session)}
+func New(orders *application.Service, demo DemoConfig, now func() time.Time, roads application.RoadRouter) *API {
+	return &API{orders: orders, demo: demo, now: now, roads: roads, tokens: make(map[string]session)}
 }
 
 func (a *API) Handler() http.Handler {
@@ -57,6 +58,7 @@ func (a *API) Handler() http.Handler {
 	mux.Post("/api/v1/orders/{id}/actions/{action}", a.requireActor(a.action))
 	mux.Post("/api/v1/orders/{id}/code", a.requireActor(a.issueCode))
 	mux.Get("/api/v1/orders/{id}/tracking", a.requireActor(a.tracking))
+	mux.Get("/api/v1/routes/active", a.requireActor(a.activeRoute))
 	mux.Get("/api/v1/orders/{id}/evidence/{kind}", a.requireActor(a.evidence))
 	mux.Put("/api/v1/orders/{id}/evidence/{kind}", a.requireActor(a.uploadEvidence))
 	mux.Post("/api/v1/orders/{id}/replenish", a.requireActor(a.replenish))

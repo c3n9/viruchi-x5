@@ -14,6 +14,7 @@ import (
 	"github.com/c3n9/viruchi-x5/backend/internal/orders/application"
 	"github.com/c3n9/viruchi-x5/backend/internal/orders/domain"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 func (a *API) list(w http.ResponseWriter, r *http.Request, actor application.Actor) {
@@ -84,12 +85,51 @@ func (a *API) tracking(w http.ResponseWriter, r *http.Request, actor application
 		return
 	}
 	out := map[string]any{"status": order.Status, "delayed": order.Delivery.Delayed}
+	if order.HelperID != uuid.Nil {
+		out["route"] = a.routeProjection([]domain.Order{order})
+	}
 	pos := order.Delivery.Position
 	if order.Status == domain.Delivering && pos != nil && a.now().Sub(pos.At) < 2*time.Minute {
 		const grid = 300.0
 		out["position"] = map[string]any{"latitude": math.Round(pos.Latitude*grid) / grid, "longitude": math.Round(pos.Longitude*grid) / grid, "at": pos.At}
 	}
 	writeJSON(w, 200, out)
+}
+
+type roadStop struct {
+	OrderID uuid.UUID  `json:"order_id"`
+	Point   [2]float64 `json:"point"`
+}
+
+type routeProjection struct {
+	Store [2]float64       `json:"store"`
+	Stops []roadStop       `json:"stops"`
+	Path  *domain.RoadPath `json:"path,omitempty"`
+	Demo  bool             `json:"demo"`
+}
+
+func (a *API) routeProjection(orders []domain.Order) routeProjection {
+	store := domain.DemoStorePoint()
+	out := routeProjection{Store: [2]float64{store.Latitude, store.Longitude}, Stops: make([]roadStop, 0, len(orders)), Demo: true}
+	points := make([]domain.Point, 0, len(orders))
+	for _, order := range orders {
+		point := a.roads.Stop(order.Details.Area)
+		out.Stops = append(out.Stops, roadStop{OrderID: order.ID, Point: [2]float64{point.Latitude, point.Longitude}})
+		points = append(points, point)
+	}
+	if path, ok := a.roads.Route(points); ok {
+		out.Path = &path
+	}
+	return out
+}
+
+func (a *API) activeRoute(w http.ResponseWriter, r *http.Request, actor application.Actor) {
+	orders, err := a.orders.RouteOrders(r.Context(), actor)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, 200, a.routeProjection(orders))
 }
 
 func (a *API) uploadEvidence(w http.ResponseWriter, r *http.Request, actor application.Actor) {
