@@ -18,9 +18,6 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
     defaults:
       run:
         working-directory: promo
@@ -34,31 +31,50 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - id: pages
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-        uses: actions/configure-pages@v5
-      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-        env:
-          PAGES_BASE: ${{ steps.pages.outputs.base_path }}
-        run: printf 'VYRUCHI_BASE=%s/\n' "${PAGES_BASE%/}" >> "$GITHUB_ENV"
       - run: npm run build
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:e2e
-      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: promo/dist
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
+    defaults:
+      run:
+        working-directory: promo
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v5
+      - name: Read GitHub Pages settings
+        id: pages
+        uses: actions/configure-pages@v6.0.0
+        continue-on-error: true
+      - name: Report missing Pages configuration
+        if: steps.pages.outcome == 'failure'
+        run: |
+          echo '::error title=GitHub Pages setup::Check Settings > Pages and select GitHub Actions as the publishing source.'
+          exit 1
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.19.0'
+          cache: npm
+          cache-dependency-path: promo/package-lock.json
+      - name: Use the configured Pages base path
+        env:
+          PAGES_BASE: ${{ steps.pages.outputs.base_path }}
+        run: printf 'VYRUCHI_BASE=%s/\n' "${PAGES_BASE%/}" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: promo/dist
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5.0.1

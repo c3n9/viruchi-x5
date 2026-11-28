@@ -24,7 +24,7 @@ Vite использует `/viruchi-x5/` по умолчанию. Для дру�
 
 ## GitHub Pages
 
-В настройках **Pages → Build and deployment → Source** выберите **GitHub Actions**. Workflow **Промосайт** запускает проверки автоматически. Для публикации его запускают вручную на ветке `main`. Сборка перед публикацией получает базовый путь из настроек Pages. [Документация GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+Один раз выберите **GitHub Actions** в **Settings → Pages → Build and deployment → Source**. Проверки workflow **Промосайт** работают независимо от настройки Pages. Для публикации запустите workflow вручную на ветке `main`. Задача `deploy` проверит источник, соберёт сайт для настроенного базового пути и проверит эту сборку перед загрузкой. [Настройки репозитория](https://github.com/c3n9/viruchi-x5/settings/pages) · [Документация GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
 ## Дизайн и данные
 
