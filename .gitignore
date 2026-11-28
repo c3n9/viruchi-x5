@@ -25,3 +25,6 @@
 /promo/test-results/
 /promo/playwright-report/
 /promo/playwright/.cache/
+
+# Локальная конфигурация Firebase Android
+/mobile/android/app/google-services.json

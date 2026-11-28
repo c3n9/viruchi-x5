@@ -14,6 +14,7 @@ func main() {
 		DatabaseURL: os.Getenv("VYRUCHI_DATABASE_URL"),
 		WebDir:      os.Getenv("VYRUCHI_WEB_DIR"),
 		Container:   os.Getenv("VYRUCHI_CONTAINER") == "1",
+		FCMProject:  os.Getenv("VYRUCHI_FCM_PROJECT"),
 	}
 	if config.DatabaseURL == "" && os.Getenv("VYRUCHI_MEMORY") != "1" {
 		slog.Error("Укажите VYRUCHI_DATABASE_URL или запустите docker compose up --build")

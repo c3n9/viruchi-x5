@@ -399,6 +399,32 @@ paths:
       responses:
         '204': { description: Доступные события отмечены прочитанными }
         default: { $ref: '#/components/responses/Problem' }
+  /api/v1/notices/devices/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID установки Android
+        schema: { $ref: '#/components/schemas/UUID' }
+    put:
+      operationId: registerAndroidPushDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 20, maxLength: 4096 }
+      responses:
+        '204': { description: Установка привязана к текущему демо-профилю }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: unregisterAndroidPushDevice
+      responses:
+        '204': { description: Привязка текущего демо-профиля прекращена }
+        default: { $ref: '#/components/responses/Problem' }
   /api/v1/shelves:
     get:
       operationId: listShelves

@@ -2,10 +2,10 @@ name: Промосайт
 
 on:
   pull_request:
-    paths: ['promo/**', 'docs/demo/scenarios.json', '.github/workflows/promo.yml']
+    paths: ['promo/**', 'docs/demo/scenarios.json', 'docs/screenshots/**', 'backend/internal/orders/infrastructure/demo_routes.json', '.github/workflows/promo.yml']
   push:
     branches: [main]
-    paths: ['promo/**', 'docs/demo/scenarios.json', '.github/workflows/promo.yml']
+    paths: ['promo/**', 'docs/demo/scenarios.json', 'docs/screenshots/**', 'backend/internal/orders/infrastructure/demo_routes.json', '.github/workflows/promo.yml']
   workflow_dispatch:
 
 permissions:

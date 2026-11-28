@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+test.beforeEach(async ({ page }) => {
+  if (process.env.VYRUCHI_VERIFY_TILES !== '1') {
+    await page.route('https://tile.openstreetmap.org/**', route => route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==', 'base64'),
+    }))
+  }
+})
+
 const anchors = ['home', 'problem', 'audience', 'compare', 'how-it-works', 'route', 'payment', 'helper', 'inventory', 'trust', 'retail', 'app', 'engineering', 'start']
 
 for (const width of [320, 390, 768, 1440]) {
@@ -20,7 +29,8 @@ for (const width of [320, 390, 768, 1440]) {
     expect(headlineLines).toBeLessThan(2.05)
     for (const anchor of anchors) await expect(page.locator(`#${anchor}`)).toHaveCount(1)
     await page.getByRole('contentinfo').scrollIntoViewIfNeeded()
-    const broken = await page.locator('img').evaluateAll(async images => {
+    const broken = await page.locator('img[src]').evaluateAll(async images => {
+      for (const image of images) image.loading = 'eager'
       await Promise.allSettled(images.map(image => image.decode()))
       return images.filter(image => !image.naturalWidth).map(image => image.currentSrc)
     })
@@ -40,11 +50,18 @@ for (const width of [320, 390, 768, 1440]) {
 test('switches roles, final calculations and the purchase comparison', async ({ page }) => {
   await page.goto('./')
   const route = page.locator('#route')
+  await route.scrollIntoViewIfNeeded()
   await expect(route.getByRole('listitem')).toHaveCount(3)
+  const map = route.getByRole('region', { name: 'Дорожная карта OpenStreetMap' })
+  await expect(map.locator('.road-pin')).toHaveCount(4)
+  await expect(map.locator('.leaflet-overlay-pane path')).toHaveCount(1)
   await route.getByRole('radio', { name: 'Ожидающий' }).check()
   await expect(route.getByRole('listitem')).toHaveCount(1)
   await expect(route.getByRole('heading', { name: 'Только ваше поручение' })).toBeVisible()
-  await expect(route.locator('[data-map-base]')).toHaveAttribute('display', 'none')
+  await expect(map.locator('.road-pin')).toHaveCount(2)
+  await expect(map.locator('[title="Остановка 2"]')).toHaveCount(0)
+  await expect(route.locator('figcaption')).toContainText('0,17 км')
+  await map.getByRole('button', { name: 'Весь маршрут' }).click()
 
   const payment = page.locator('#payment')
   await expect(payment.locator('.ledger')).toContainText(/1\s020\s₽/u)
@@ -90,4 +107,32 @@ test('accessibility scan in the default and dispute/recipient states', async ({ 
   await page.getByRole('radio', { name: 'Есть спор' }).check()
   await page.getByRole('radio', { name: 'Ожидающий' }).check()
   await check()
+})
+
+
+test('lists product screenshots and opens the gallery with keyboard navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('./#app')
+  const gallery = page.getByRole('list', { name: 'Снимки проекта' })
+  await expect(page.getByRole('button', { name: 'Промосайт', exact: true })).toHaveCount(0)
+  await expect(gallery.getByRole('listitem')).toHaveCount(14)
+  await page.getByRole('button', { name: 'Дальше по ленте' }).click()
+  await expect.poll(() => gallery.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  const photo = gallery.getByRole('button', { name: /Три остановки помощника/ })
+  await photo.click()
+  const dialog = page.getByRole('dialog', { name: 'Просмотр снимков' })
+  await expect(dialog.getByRole('img', { name: 'Три остановки помощника' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.getByRole('img', { name: 'Маршрут одного получателя' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(photo).toBeFocused()
+  for (const [group, count] of [['Счётчик X5', 2], ['Архив', 4]]) {
+    await page.getByRole('button', { name: group, exact: true }).click()
+    await expect(gallery.getByRole('listitem')).toHaveCount(count)
+    expect(await gallery.locator('img').evaluateAll(async images => {
+      await Promise.allSettled(images.map(image => image.decode()))
+      return images.every(image => image.naturalWidth > 0)
+    })).toBe(true)
+  }
 })

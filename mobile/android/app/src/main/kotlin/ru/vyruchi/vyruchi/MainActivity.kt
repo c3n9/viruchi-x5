@@ -1,26 +1,57 @@
 package ru.vyruchi.vyruchi
 
 import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.UUID
 
 class MainActivity : FlutterActivity() {
     private var permissionRequest: MethodChannel.Result? = null
 
+    override fun getInitialRoute(): String? =
+        if (intent?.getStringExtra("open_inbox") == "true") "/demo?inbox=1" else super.getInitialRoute()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val manager = NoticeTray.manager(this)
+        val preferences = getSharedPreferences(NoticeTray.PREFERENCES, Context.MODE_PRIVATE)
+        val installation = preferences.getString("installation", null) ?: UUID.randomUUID().toString().also {
+            preferences.edit().putString("installation", it).apply()
+        }
+        val configured = FirebaseApp.getApps(this).isNotEmpty()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ru.vyruchi.vyruchi/notices")
             .setMethodCallHandler { call, result ->
-                val manager = getSystemService(NotificationManager::class.java)
                 when (call.method) {
+                    "settings" -> result.success(mapOf(
+                        "installation" to installation,
+                        "configured" to configured,
+                        "allowed" to manager.areNotificationsEnabled(),
+                        "profile" to preferences.getString("profile", null),
+                    ))
+                    "profile" -> {
+                        val profile = call.arguments as? String
+                        val editor = preferences.edit()
+                        if (profile == null) editor.remove("profile") else editor.putString("profile", profile)
+                        editor.apply()
+                        if (profile == null) manager.cancelAll()
+                        result.success(null)
+                    }
+                    "token" -> {
+                        if (!configured || !manager.areNotificationsEnabled()) {
+                            result.success(null)
+                        } else {
+                            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                                if (task.isSuccessful) result.success(task.result)
+                                else result.error("fcm-token", "Не удалось получить токен Firebase", null)
+                            }
+                        }
+                    }
                     "request" -> {
                         if (Build.VERSION.SDK_INT >= 33 &&
                             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -37,7 +68,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "show" -> {
                         val id = call.arguments as? String
-                        if (id != null && manager.areNotificationsEnabled()) publish(manager, id)
+                        if (!configured && id != null) NoticeTray.publish(this, id)
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -57,28 +88,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun publish(manager: NotificationManager, id: String) {
-        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val touch = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE)
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "События Выручи", NotificationManager.IMPORTANCE_DEFAULT))
-            Notification.Builder(this, CHANNEL)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        val notice = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Выручи")
-            .setContentText("В приложении новое событие")
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setAutoCancel(true)
-            .setContentIntent(touch)
-            .build()
-        manager.notify(id.hashCode(), notice)
-    }
-
     companion object {
         private const val NOTICE_PERMISSION = 9401
-        private const val CHANNEL = "vyruchi-order-events"
     }
 }

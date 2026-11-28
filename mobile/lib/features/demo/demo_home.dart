@@ -14,16 +14,18 @@ import 'shelf_screen.dart';
 import 'tracking_panel.dart';
 
 class DemoHome extends StatefulWidget {
-  const DemoHome({super.key, this.draft});
+  const DemoHome({super.key, this.draft, this.openInbox = false, this.api});
 
   final OrderDraft? draft;
+  final bool openInbox;
+  final DemoApi? api;
 
   @override
   State<DemoHome> createState() => _DemoHomeState();
 }
 
 class _DemoHomeState extends State<DemoHome> {
-  final api = DemoApi();
+  late final api = widget.api ?? DemoApi();
   Timer? _poll;
   Json _me = {};
   List<Json> _orders = [];
@@ -38,6 +40,10 @@ class _DemoHomeState extends State<DemoHome> {
   bool _polling = false;
   bool _draftOpened = false;
   bool _androidNotices = false;
+  bool _fcmConfigured = false;
+  String? _installation;
+  String? _pushProfile;
+  DateTime _nextPushRefresh = DateTime.fromMillisecondsSinceEpoch(0);
 
   String get _role => _me['role'] as String? ?? '';
   bool get _helper => _role == 'helper';
@@ -47,7 +53,7 @@ class _DemoHomeState extends State<DemoHome> {
   @override
   void initState() {
     super.initState();
-    unawaited(_connect(_profile));
+    unawaited(_start());
     _poll = Timer.periodic(
       const Duration(seconds: 7),
       (_) => unawaited(_tick()),
@@ -61,24 +67,47 @@ class _DemoHomeState extends State<DemoHome> {
     super.dispose();
   }
 
-  Future<void> _connect(String profile) async {
+  Future<void> _start() async {
+    if (AndroidNotices.available) {
+      final settings = await AndroidNotices.settings();
+      if (!mounted) return;
+      _installation = settings['installation'] as String?;
+      _pushProfile = settings['profile'] as String?;
+      _fcmConfigured = settings['configured'] == true;
+      _androidNotices = _pushProfile != null && settings['allowed'] == true;
+    }
+    await _connect(_pushProfile ?? _profile, openInbox: widget.openInbox);
+  }
+
+  Future<void> _connect(String profile, {bool openInbox = false}) async {
     setState(() {
       _busy = true;
       _failure = null;
-      _profile = profile;
-      _tab = 0;
-      _me = {};
-      _orders = [];
-      _nearby = [];
-      _notices = [];
-      _shelf = {};
-      _helperRoute = {};
     });
     try {
+      final useNotices = _androidNotices;
+      if (_pushProfile != null && _pushProfile != profile) {
+        if (_fcmConfigured) await api.signIn(_pushProfile!);
+        await _setAndroidNotices(false);
+      }
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _tab = openInbox ? 3 : 0;
+        _me = {};
+        _orders = [];
+        _nearby = [];
+        _notices = [];
+        _shelf = {};
+        _helperRoute = {};
+      });
       final result = await api.signIn(profile);
       if (!mounted) return;
       setState(() => _me = result);
       await _pull(announce: false);
+      if (AndroidNotices.available && (useNotices || _pushProfile != null)) {
+        await _setAndroidNotices(useNotices);
+      }
     } catch (failure) {
       if (mounted) setState(() => _failure = '$failure');
     } finally {
@@ -88,6 +117,35 @@ class _DemoHomeState extends State<DemoHome> {
       _draftOpened = true;
       unawaited(_create(widget.draft));
     }
+  }
+
+  Future<void> _setAndroidNotices(bool enabled) async {
+    final path = '/notices/devices/$_installation';
+    if (_fcmConfigured && _installation != null) {
+      if (enabled) {
+        final token = await AndroidNotices.token();
+        if (token == null) {
+          throw const DemoError('Android запретил уведомления.');
+        }
+        await api.json('PUT', path, body: {'token': token});
+        _nextPushRefresh = DateTime.now().add(const Duration(minutes: 5));
+      } else {
+        await api.json('DELETE', path);
+      }
+    }
+    _pushProfile = enabled ? _profile : null;
+    await AndroidNotices.setProfile(_pushProfile);
+    if (mounted) setState(() => _androidNotices = enabled);
+  }
+
+  Future<void> _refreshPush() async {
+    if (!_fcmConfigured ||
+        !_androidNotices ||
+        DateTime.now().isBefore(_nextPushRefresh)) {
+      return;
+    }
+    final settings = await AndroidNotices.settings();
+    await _setAndroidNotices(settings['allowed'] == true);
   }
 
   Future<void> _pull({bool announce = true}) async {
@@ -110,7 +168,7 @@ class _DemoHomeState extends State<DemoHome> {
     ]);
     if (!mounted || profile != _profile) return;
     final notices = rows(result[1]['items']);
-    if (announce && _androidNotices) {
+    if (announce && _androidNotices && !_fcmConfigured) {
       final known = _notices.map((notice) => notice['id']).toSet();
       for (final notice in notices.where(
         (n) => n['read'] != true && !known.contains(n['id']),
@@ -152,6 +210,13 @@ class _DemoHomeState extends State<DemoHome> {
     _polling = true;
     try {
       await _pull();
+      if (!_busy &&
+          mounted &&
+          _fcmConfigured &&
+          _androidNotices &&
+          !DateTime.now().isBefore(_nextPushRefresh)) {
+        await _run(_refreshPush);
+      }
     } on DemoError catch (failure) {
       if (mounted && failure.status == 401) {
         setState(() => _failure = failure.message);
@@ -503,14 +568,19 @@ class _DemoHomeState extends State<DemoHome> {
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: const Text('Уведомления Android'),
-        subtitle: const Text(
-          'Показывать новые события, пока приложение открыто',
+        subtitle: Text(
+          _fcmConfigured
+              ? 'Показывать новые события, даже когда приложение свёрнуто'
+              : 'Показывать события в открытом приложении. Для фоновых нужен Firebase.',
         ),
+
         value: _androidNotices,
-        onChanged: (value) async {
-          final allowed = value && await AndroidNotices.request();
-          if (mounted) setState(() => _androidNotices = allowed);
-        },
+        onChanged: _busy
+            ? null
+            : (value) => _run(() async {
+                if (value && !await AndroidNotices.request()) return;
+                await _setAndroidNotices(value);
+              }),
       ),
     if (_unread > 0)
       OutlinedButton(

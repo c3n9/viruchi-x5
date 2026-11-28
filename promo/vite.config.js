@@ -8,6 +8,8 @@ export default defineConfig({
       allow: [
         fileURLToPath(new URL('./', import.meta.url)),
         fileURLToPath(new URL('../docs/demo/scenarios.json', import.meta.url)),
+        fileURLToPath(new URL('../docs/screenshots/', import.meta.url)),
+        fileURLToPath(new URL('../backend/internal/orders/infrastructure/demo_routes.json', import.meta.url)),
       ],
     },
   },

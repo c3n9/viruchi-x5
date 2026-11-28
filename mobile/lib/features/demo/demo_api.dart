@@ -25,7 +25,7 @@ class DemoError implements Exception {
 }
 
 class DemoApi {
-  DemoApi() : _client = http.Client();
+  DemoApi({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
   final Random _random = Random.secure();

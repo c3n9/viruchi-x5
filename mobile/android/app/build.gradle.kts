@@ -5,6 +5,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+dependencies {
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
+}
+
 android {
     namespace = "ru.vyruchi.vyruchi"
     compileSdk = flutter.compileSdkVersion

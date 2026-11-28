@@ -23,6 +23,7 @@ type Config struct {
 	DatabaseURL string
 	WebDir      string
 	Container   bool
+	FCMProject  string
 }
 
 var APIModule = fx.Module("api",
@@ -38,7 +39,7 @@ var APIModule = fx.Module("api",
 		orderhttp.New,
 		newServer,
 	),
-	fx.Invoke(registerServer, registerExpiry),
+	fx.Invoke(registerPush, registerServer, registerExpiry),
 )
 
 func demoBatchLimits() application.BatchLimits {

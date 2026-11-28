@@ -15,6 +15,7 @@ import (
 
 	"github.com/c3n9/viruchi-x5/backend/internal/orders/application"
 	"github.com/c3n9/viruchi-x5/backend/internal/orders/domain"
+	"github.com/c3n9/viruchi-x5/backend/internal/push"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -31,6 +32,7 @@ type session struct {
 
 type API struct {
 	orders *application.Service
+	push   *push.Service
 	roads  application.RoadRouter
 	demo   DemoConfig
 	now    func() time.Time
@@ -64,6 +66,8 @@ func (a *API) Handler() http.Handler {
 	mux.Post("/api/v1/orders/{id}/replenish", a.requireActor(a.replenish))
 	mux.Get("/api/v1/notices", a.requireActor(a.notices))
 	mux.Post("/api/v1/notices/read", a.requireActor(a.readNotices))
+	mux.Put("/api/v1/notices/devices/{id}", a.requireActor(a.pushDevice))
+	mux.Delete("/api/v1/notices/devices/{id}", a.requireActor(a.pushDevice))
 	mux.Get("/api/v1/shelves", a.requireActor(a.shelves))
 	mux.Put("/api/v1/shelves/{id}/items", a.requireActor(a.changeStock))
 	mux.Post("/api/v1/shelves/invitations", a.requireActor(a.invite))

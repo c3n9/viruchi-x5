@@ -1,5 +1,7 @@
 import '@fontsource-variable/manrope'
 import './styles/site.css'
+import { setMapRole } from './road-map.js'
+import './gallery.js'
 import { alternatives, formatMoney, paymentOutcome, routes } from './scenarios.js'
 
 const find = selector => document.querySelector(selector)
@@ -37,9 +39,7 @@ wireChoice('route', role => {
   find('[data-route-title]').textContent = route.title
   find('[data-route-text]').textContent = route.description
   find('[data-route-stops]').replaceChildren(...route.stops.map(text => textElement('li', text)))
-  find('#map-description').textContent = route.mapText
-  find('[data-map-base]').setAttribute('display', role === 'helper' ? 'inline' : 'none')
-  find('[data-map-recipient]').setAttribute('display', role === 'recipient' ? 'inline' : 'none')
+  setMapRole(role)
 })
 
 wireChoice('compare', state => {
